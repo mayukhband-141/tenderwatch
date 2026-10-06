@@ -42,25 +42,37 @@ GOVERNMENT TENDER (CPPP/EPMS)
 
 ## 🚀 Quick Start
 
-### Option A: Local Python Run
+### ⚡ One-Click Start (Recommended)
 
-1. **Install dependencies**:
-   ```bash
-   pip install -r apps/api/requirements.txt
-   ```
+Simply run the automated startup script:
 
-2. **Run API & Dashboard**:
-   ```bash
-   uvicorn apps.api.main:app --host 0.0.0.0 --port 8000 --reload
-   ```
+```bash
+# Cross-platform (Python)
+python start.py
 
-3. **Open the Investigator Dashboard**:
-   Navigate to [http://localhost:8000](http://localhost:8000)
+# Windows Command Prompt
+start.bat
 
-4. **Run the Automated Test Suite**:
-   ```bash
-   python -m pytest -v tests/test_pipeline.py
-   ```
+# Windows PowerShell
+.\start.ps1
+```
+
+The script automatically:
+1. Verifies local **Ollama** connection and checks for model `gemma3:4b`
+2. Applies **Alembic database migrations** with PostGIS `SpatialGeometry` columns
+3. Seeds benchmark infrastructure tenders if database is fresh
+4. Launches the **FastAPI Server** and interactive **Dashboard** at [http://localhost:8000](http://localhost:8000)
+
+---
+
+### 🧪 Run the Test Suite
+
+Run the full 33-test suite with coverage:
+
+```bash
+python -m pytest --cov=apps --cov=packages --cov-report=term-missing tests/
+```
+
 
 ---
 
