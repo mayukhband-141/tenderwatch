@@ -1,4 +1,4 @@
-// TenderWatch Dashboard Application Logic (v0.7.0)
+// TenderWatch Geospatial Infrastructure Audit Console (v0.8.0-RELEASE)
 
 let map;
 let markerLayer = null;
@@ -9,8 +9,16 @@ let tenders = [];
 let currentTender = null;
 let activeFilter = 'all';
 let currentPanelTab = 'scores';
+let compareMode = 'curtain';
+let blinkInterval = null;
+let blinkState = false;
 
-// Initialize Map with Multi-Provider Basemap Switcher
+// Modal Compare State
+let modalCompareMode = 'curtain';
+let modalBlinkInterval = null;
+let modalBlinkState = false;
+
+// Initialize Map with Multi-Provider Basemaps
 function initMap() {
   map = L.map('map-container', {
     zoomControl: false
@@ -18,40 +26,374 @@ function initMap() {
 
   L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-  // 1. Esri World Imagery (High-Resolution Satellite Basemap)
+  // 1. High-Res Satellite Basemap (Esri World Imagery)
   const esriSatellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-    attribution: 'Tiles &copy; Esri, Maxar, Earthstar Geographics',
+    attribution: 'Tiles: Esri, Maxar, Earthstar Geographics',
     maxZoom: 19
   });
 
-  // 2. CartoDB Voyager Modern Dark
+  // 2. Vector Dark Cartographic Basemap
   const cartoLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    attribution: 'OpenStreetMap, CARTO',
     subdomains: 'abcd',
     maxZoom: 19
   });
 
-  // 3. OpenStreetMap Standard
+  // 3. OpenStreetMap
   const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; OpenStreetMap contributors',
+    attribution: 'OpenStreetMap contributors',
     maxZoom: 19
   });
 
   const baseMaps = {
-    "🛰️ High-Res Satellite (Esri)": esriSatellite,
-    "🌆 Modern Clean (CARTO)": cartoLayer,
-    "🗺️ OpenStreetMap": osmLayer
+    "High-Res Satellite (Esri)": esriSatellite,
+    "Vector Dark (CARTO)": cartoLayer,
+    "OpenStreetMap": osmLayer
   };
 
   L.control.layers(baseMaps, null, { position: 'topright' }).addTo(map);
   esriSatellite.addTo(map);
 
-  // Allow clicking on map to re-pin
+  // Live Cursor Coordinates Tracking
+  map.on('mousemove', (e) => {
+    const coordsEl = document.getElementById('map-cursor-coords');
+    if (coordsEl) {
+      coordsEl.textContent = `CURSOR: ${e.latlng.lat.toFixed(4)}°N, ${e.latlng.lng.toFixed(4)}°E | ZOOM: ${map.getZoom()}`;
+    }
+  });
+
   map.on('click', (e) => {
     if (e.originalEvent.ctrlKey && currentTender) {
       repinTender(e.latlng.lat, e.latlng.lng);
     }
   });
+
+  initCompareSlider();
+  initModalCompareSlider();
+}
+
+// Interactive Before/After Compare Slider Logic
+function initCompareSlider() {
+  const stage = document.getElementById('compare-stage');
+  const handle = document.getElementById('slider-handle');
+  if (!stage || !handle) return;
+
+  let isDragging = false;
+
+  const onMove = (clientX) => {
+    const rect = stage.getBoundingClientRect();
+    let offsetX = clientX - rect.left;
+    offsetX = Math.max(0, Math.min(offsetX, rect.width));
+    const pct = (offsetX / rect.width) * 100;
+    updateCurtainPosition(pct);
+  };
+
+  // Drag on handle or click/drag anywhere on stage
+  stage.addEventListener('mousedown', (e) => {
+    if (compareMode !== 'curtain') return;
+    isDragging = true;
+    onMove(e.clientX);
+    e.preventDefault();
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!isDragging) return;
+    onMove(e.clientX);
+  });
+
+  window.addEventListener('mouseup', () => {
+    isDragging = false;
+  });
+
+  // Touch Support
+  stage.addEventListener('touchstart', (e) => {
+    if (compareMode !== 'curtain' || !e.touches.length) return;
+    isDragging = true;
+    onMove(e.touches[0].clientX);
+  }, { passive: true });
+
+  window.addEventListener('touchmove', (e) => {
+    if (!isDragging || !e.touches.length) return;
+    onMove(e.touches[0].clientX);
+  });
+
+  window.addEventListener('touchend', () => {
+    isDragging = false;
+  });
+}
+
+function updateCurtainPosition(pct) {
+  const layerBefore = document.getElementById('layer-before');
+  const divider = document.getElementById('slider-divider');
+  const handle = document.getElementById('slider-handle');
+  const rangeInput = document.getElementById('compare-range-input');
+  const stage = document.getElementById('compare-stage');
+  const imgBefore = document.getElementById('img-compare-before');
+
+  if (layerBefore) layerBefore.style.width = `${pct}%`;
+  if (divider) divider.style.left = `${pct}%`;
+  if (handle) handle.style.left = `${pct}%`;
+  if (rangeInput && rangeInput.value !== String(pct)) rangeInput.value = pct;
+
+  // Keep before image perfectly registered with stage width
+  if (stage && imgBefore) {
+    imgBefore.style.width = `${stage.offsetWidth}px`;
+  }
+}
+
+function stopBlinking() {
+  if (blinkInterval) {
+    clearInterval(blinkInterval);
+    blinkInterval = null;
+  }
+}
+
+function setCompareMode(mode) {
+  compareMode = mode;
+  stopBlinking();
+
+  const stage = document.getElementById('compare-stage');
+  const dualContainer = document.getElementById('compare-dual-container');
+  const layerBefore = document.getElementById('layer-before');
+  const divider = document.getElementById('slider-divider');
+  const handle = document.getElementById('slider-handle');
+  const tagLeft = document.getElementById('tag-curtain-left');
+  const tagRight = document.getElementById('tag-curtain-right');
+  const imgAfter = document.getElementById('img-compare-after');
+  const imgBefore = document.getElementById('img-compare-before');
+  const rangeWrap = document.getElementById('compare-range-wrap');
+
+  ['curtain', 'split', 'blink', 'hud'].forEach(m => {
+    const btn = document.getElementById(`btn-mode-${m}`);
+    if (btn) btn.classList.toggle('active', m === mode);
+  });
+
+  if (!currentTender) return;
+  const id = currentTender.id;
+  const t = Date.now();
+
+  if (mode === 'curtain') {
+    stage.style.display = 'block';
+    dualContainer.style.display = 'none';
+    if (rangeWrap) rangeWrap.style.display = 'flex';
+    layerBefore.style.display = 'block';
+    layerBefore.style.width = '50%';
+    divider.style.display = 'block';
+    handle.style.display = 'flex';
+    tagLeft.style.display = 'block';
+    tagRight.style.display = 'block';
+    tagLeft.textContent = 'T0 Baseline (Pre-Award)';
+    tagRight.textContent = 'T2 Detection (Post-Award)';
+    imgAfter.src = `/api/tenders/${id}/imagery/render/diff_overlay?t=${t}`;
+    imgBefore.src = `/api/tenders/${id}/imagery/render/before?t=${t}`;
+    updateCurtainPosition(50);
+  } else if (mode === 'split') {
+    stage.style.display = 'none';
+    dualContainer.style.display = 'flex';
+    if (rangeWrap) rangeWrap.style.display = 'none';
+    const dBefore = document.getElementById('img-dual-before');
+    const dAfter = document.getElementById('img-dual-after');
+    if (dBefore) dBefore.src = `/api/tenders/${id}/imagery/render/before?t=${t}`;
+    if (dAfter) dAfter.src = `/api/tenders/${id}/imagery/render/diff_overlay?t=${t}`;
+  } else if (mode === 'blink') {
+    stage.style.display = 'block';
+    dualContainer.style.display = 'none';
+    if (rangeWrap) rangeWrap.style.display = 'none';
+    divider.style.display = 'none';
+    handle.style.display = 'none';
+    tagLeft.style.display = 'none';
+    tagRight.style.display = 'block';
+
+    blinkState = false;
+    const updateBlink = () => {
+      blinkState = !blinkState;
+      if (blinkState) {
+        layerBefore.style.display = 'none';
+        tagRight.textContent = 'T2 Post-Award (Blink Active)';
+        tagRight.style.color = '#34d399';
+      } else {
+        layerBefore.style.display = 'block';
+        layerBefore.style.width = '100%';
+        tagRight.textContent = 'T0 Pre-Award (Blink Active)';
+        tagRight.style.color = '#38bdf8';
+      }
+    };
+    updateBlink();
+    blinkInterval = setInterval(updateBlink, 450);
+  } else if (mode === 'hud') {
+    stage.style.display = 'block';
+    dualContainer.style.display = 'none';
+    if (rangeWrap) rangeWrap.style.display = 'none';
+    layerBefore.style.display = 'none';
+    divider.style.display = 'none';
+    handle.style.display = 'none';
+    tagLeft.style.display = 'none';
+    tagRight.style.display = 'block';
+    tagRight.textContent = 'Gemini AI Vision Target HUD';
+    imgAfter.src = `/api/tenders/${id}/imagery/render/diff_overlay?t=${t}`;
+  }
+}
+
+// Fullscreen Compare Studio Modal Logic
+function openCompareStudioModal() {
+  if (!currentTender) return;
+  const modal = document.getElementById('compare-studio-modal');
+  modal.style.display = 'flex';
+  document.getElementById('modal-studio-title').textContent = `Compare Studio — ${currentTender.title}`;
+
+  refreshModalSatelliteImages(currentTender.id);
+  setModalCompareMode('curtain');
+}
+
+function closeCompareStudioModal() {
+  const modal = document.getElementById('compare-studio-modal');
+  modal.style.display = 'none';
+  if (modalBlinkInterval) {
+    clearInterval(modalBlinkInterval);
+    modalBlinkInterval = null;
+  }
+}
+
+function initModalCompareSlider() {
+  const stage = document.getElementById('modal-compare-stage');
+  const handle = document.getElementById('modal-slider-handle');
+  if (!stage || !handle) return;
+
+  let isDragging = false;
+
+  const onMove = (clientX) => {
+    const rect = stage.getBoundingClientRect();
+    let offsetX = clientX - rect.left;
+    offsetX = Math.max(0, Math.min(offsetX, rect.width));
+    const pct = (offsetX / rect.width) * 100;
+    updateModalCurtainPosition(pct);
+  };
+
+  stage.addEventListener('mousedown', (e) => {
+    if (modalCompareMode !== 'curtain') return;
+    isDragging = true;
+    onMove(e.clientX);
+    e.preventDefault();
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!isDragging) return;
+    onMove(e.clientX);
+  });
+
+  window.addEventListener('mouseup', () => {
+    isDragging = false;
+  });
+
+  stage.addEventListener('touchstart', (e) => {
+    if (modalCompareMode !== 'curtain' || !e.touches.length) return;
+    isDragging = true;
+    onMove(e.touches[0].clientX);
+  }, { passive: true });
+
+  window.addEventListener('touchmove', (e) => {
+    if (!isDragging || !e.touches.length) return;
+    onMove(e.touches[0].clientX);
+  });
+
+  window.addEventListener('touchend', () => {
+    isDragging = false;
+  });
+}
+
+function updateModalCurtainPosition(pct) {
+  const layerBefore = document.getElementById('modal-layer-before');
+  const divider = document.getElementById('modal-slider-divider');
+  const handle = document.getElementById('modal-slider-handle');
+  const rangeInput = document.getElementById('modal-compare-range-input');
+  const stage = document.getElementById('modal-compare-stage');
+  const imgBefore = document.getElementById('modal-img-compare-before');
+
+  if (layerBefore) layerBefore.style.width = `${pct}%`;
+  if (divider) divider.style.left = `${pct}%`;
+  if (handle) handle.style.left = `${pct}%`;
+  if (rangeInput && rangeInput.value !== String(pct)) rangeInput.value = pct;
+
+  if (stage && imgBefore) {
+    imgBefore.style.width = `${stage.offsetWidth}px`;
+  }
+}
+
+function refreshModalSatelliteImages(id) {
+  const t = Date.now();
+  const mBefore = document.getElementById('modal-img-compare-before');
+  const mAfter = document.getElementById('modal-img-compare-after');
+  const mdBefore = document.getElementById('modal-img-dual-before');
+  const mdAfter = document.getElementById('modal-img-dual-after');
+
+  if (mBefore) mBefore.src = `/api/tenders/${id}/imagery/render/before?t=${t}`;
+  if (mAfter) mAfter.src = `/api/tenders/${id}/imagery/render/diff_overlay?t=${t}`;
+  if (mdBefore) mdBefore.src = `/api/tenders/${id}/imagery/render/before?t=${t}`;
+  if (mdAfter) mdAfter.src = `/api/tenders/${id}/imagery/render/diff_overlay?t=${t}`;
+}
+
+function setModalCompareMode(mode) {
+  modalCompareMode = mode;
+  if (modalBlinkInterval) {
+    clearInterval(modalBlinkInterval);
+    modalBlinkInterval = null;
+  }
+
+  const stage = document.getElementById('modal-compare-stage');
+  const dual = document.getElementById('modal-compare-dual-container');
+  const layerBefore = document.getElementById('modal-layer-before');
+  const divider = document.getElementById('modal-slider-divider');
+  const handle = document.getElementById('modal-slider-handle');
+  const rangeWrap = document.getElementById('modal-compare-range-wrap');
+  const imgAfter = document.getElementById('modal-img-compare-after');
+
+  ['curtain', 'split', 'blink', 'hud'].forEach(m => {
+    const btn = document.getElementById(`modal-btn-mode-${m}`);
+    if (btn) btn.classList.toggle('active', m === mode);
+  });
+
+  if (!currentTender) return;
+  const id = currentTender.id;
+  const t = Date.now();
+
+  if (mode === 'curtain') {
+    stage.style.display = 'block';
+    dual.style.display = 'none';
+    if (rangeWrap) rangeWrap.style.display = 'flex';
+    layerBefore.style.display = 'block';
+    layerBefore.style.width = '50%';
+    divider.style.display = 'block';
+    handle.style.display = 'flex';
+    imgAfter.src = `/api/tenders/${id}/imagery/render/diff_overlay?t=${t}`;
+    updateModalCurtainPosition(50);
+  } else if (mode === 'split') {
+    stage.style.display = 'none';
+    dual.style.display = 'flex';
+    if (rangeWrap) rangeWrap.style.display = 'none';
+  } else if (mode === 'blink') {
+    stage.style.display = 'block';
+    dual.style.display = 'none';
+    if (rangeWrap) rangeWrap.style.display = 'none';
+    divider.style.display = 'none';
+    handle.style.display = 'none';
+
+    modalBlinkState = false;
+    const updateModalBlink = () => {
+      modalBlinkState = !modalBlinkState;
+      layerBefore.style.display = modalBlinkState ? 'none' : 'block';
+      if (!modalBlinkState) layerBefore.style.width = '100%';
+    };
+    updateModalBlink();
+    modalBlinkInterval = setInterval(updateModalBlink, 450);
+  } else if (mode === 'hud') {
+    stage.style.display = 'block';
+    dual.style.display = 'none';
+    if (rangeWrap) rangeWrap.style.display = 'none';
+    layerBefore.style.display = 'none';
+    divider.style.display = 'none';
+    handle.style.display = 'none';
+    imgAfter.src = `/api/tenders/${id}/imagery/render/diff_overlay?t=${t}`;
+  }
 }
 
 // Load and Seed Tenders
@@ -86,10 +428,10 @@ function updateKpiSummary() {
   if (kpiEl) kpiEl.textContent = `₹${Number(cr).toLocaleString('en-IN')} Cr`;
 
   const countEl = document.getElementById('tenders-count');
-  if (countEl) countEl.textContent = `${tenders.length} Active`;
+  if (countEl) countEl.textContent = `${tenders.length} Active Records`;
 }
 
-// Render Left Sidebar List
+// Render Left Sidebar Registry
 function renderTenderList() {
   const container = document.getElementById('tender-list');
   container.innerHTML = '';
@@ -101,7 +443,7 @@ function renderTenderList() {
   filtered.forEach(t => {
     const projType = t.projects?.[0]?.project_type || 'bridge';
     const card = document.createElement('div');
-    card.className = `tender-card ${currentTender?.id === t.id ? 'active' : ''}`;
+    card.className = `tender-record ${currentTender?.id === t.id ? 'active' : ''}`;
     card.onclick = () => selectTender(t.id);
 
     const formattedVal = t.estimated_value 
@@ -109,12 +451,12 @@ function renderTenderList() {
       : 'Undisclosed';
 
     card.innerHTML = `
-      <div class="tender-card-top">
-        <span class="tender-tag tag-${projType}">${projType.replace('_', ' ')}</span>
-        <strong style="color: #38bdf8; font-family: 'JetBrains Mono', monospace; font-size: 0.72rem;">${formattedVal}</strong>
+      <div class="tender-row-top">
+        <span class="tag-type tag-${projType}">${projType.replace('_', ' ')}</span>
+        <span style="color: #38bdf8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; font-weight: 700;">${formattedVal}</span>
       </div>
-      <div class="tender-title">${t.title}</div>
-      <div class="tender-meta">
+      <div class="tender-record-title">${t.title}</div>
+      <div class="tender-record-meta">
         <span>${t.tender_number}</span>
       </div>
     `;
@@ -124,9 +466,9 @@ function renderTenderList() {
 
 function filterTenders(type) {
   activeFilter = type;
-  document.querySelectorAll('.filter-pills .pill').forEach(p => {
-    const text = p.textContent.toLowerCase();
-    p.classList.toggle('active', text.includes(type) || (type === 'all' && text === 'all'));
+  document.querySelectorAll('.filter-group .filter-btn').forEach(btn => {
+    const text = btn.textContent.toLowerCase();
+    btn.classList.toggle('active', text.includes(type) || (type === 'all' && text === 'all'));
   });
   renderTenderList();
 }
@@ -138,43 +480,43 @@ async function selectTender(id) {
 
   renderTenderList();
 
-  // Overlay metadata
+  // Overlay HUD Header
   document.getElementById('ov-title').textContent = currentTender.title;
   const loc = currentTender.locations?.[0];
-  const locText = loc?.location_text || 'GPS Coordinates';
-  document.getElementById('ov-desc').textContent = `${currentTender.department || 'Govt Authority'} • ${locText}`;
+  const locText = loc?.location_text || 'Coordinates Identified';
+  document.getElementById('ov-desc').textContent = `${currentTender.department || 'Authority'} • ${locText}`;
 
-  // Independent verification link
+  // Ground Truth Verification Link
   const gmapsLink = document.getElementById('ov-gmaps-link');
   if (gmapsLink && loc) {
     gmapsLink.href = `https://www.google.com/maps/@${loc.lat},${loc.lon},16z/data=!3m1!1e3`;
-    gmapsLink.innerHTML = `↗ Google Maps (${loc.lat.toFixed(4)}°N, ${loc.lon.toFixed(4)}°E)`;
+    gmapsLink.innerHTML = `Verify Ground Truth [${loc.lat.toFixed(4)}°N, ${loc.lon.toFixed(4)}°E]`;
     gmapsLink.style.display = 'inline-flex';
   } else if (gmapsLink) {
     gmapsLink.style.display = 'none';
   }
 
-  // Update telemetry note
+  // Telemetry Note
   const noteEl = document.getElementById('snap-offset-telemetry');
   if (noteEl && loc?.resolution_method) {
-    noteEl.textContent = `📍 ${loc.resolution_method}`;
+    noteEl.textContent = `STATUS: ${loc.resolution_method.toUpperCase()}`;
   }
 
   // Timeline
-  document.getElementById('time-before').textContent = currentTender.published_at || '2016';
-  document.getElementById('time-during').textContent = `${currentTender.work_start || '2017'} → ${currentTender.work_end || '2019'}`;
+  document.getElementById('time-before').textContent = currentTender.published_at || 'Pre-Award';
+  document.getElementById('time-during').textContent = `${currentTender.work_start || '2017'} -> ${currentTender.work_end || '2019'}`;
   document.getElementById('time-after').textContent = currentTender.work_end ? `${currentTender.work_end} + 90d` : 'Post-2021';
 
-  // Contract value spec
+  // Value Spec
   const specVal = document.getElementById('spec-value');
   if (specVal) {
     specVal.textContent = currentTender.estimated_value ? `₹${(currentTender.estimated_value / 10000000).toFixed(0)} Cr` : '--';
   }
 
-  // Load Satellite Images
+  // Load Satellite Imagery in Compare Slider and Quick View
   refreshSatelliteImages(id);
 
-  // Remove existing satellite raster overlay if active
+  // Clear Map Overlay Layer if active
   if (satelliteOverlayLayer) {
     map.removeLayer(satelliteOverlayLayer);
     satelliteOverlayLayer = null;
@@ -182,34 +524,34 @@ async function selectTender(id) {
     if (btn) btn.classList.remove('active');
   }
 
-  // Map representation with draggable pin
+  // Map Representation with Draggable Crosshair Pin
   await updateMapGeospatial(currentTender);
 
-  // Trigger verification scores
+  // Trigger Forensic Verification
   await fetchVerification(currentTender.id);
 }
 
 function refreshSatelliteImages(id) {
   const t = Date.now();
-  const imgBefore = document.getElementById('img-preview-before');
-  const imgAfter = document.getElementById('img-preview-after');
+  const imgCompareBefore = document.getElementById('img-compare-before');
+  const imgCompareAfter = document.getElementById('img-compare-after');
   const imgQuick = document.getElementById('img-quick-preview');
 
-  if (imgBefore) {
-    imgBefore.src = `/api/tenders/${id}/imagery/render/before?t=${t}`;
-    imgBefore.style.display = 'block';
+  if (imgCompareBefore) {
+    imgCompareBefore.src = `/api/tenders/${id}/imagery/render/before?t=${t}`;
   }
-  if (imgAfter) {
-    imgAfter.src = `/api/tenders/${id}/imagery/render/diff_overlay?t=${t}`;
-    imgAfter.style.display = 'block';
+  if (imgCompareAfter) {
+    imgCompareAfter.src = `/api/tenders/${id}/imagery/render/diff_overlay?t=${t}`;
   }
   if (imgQuick) {
     imgQuick.src = `/api/tenders/${id}/imagery/render/diff_overlay?t=${t}`;
     imgQuick.style.display = 'block';
   }
+
+  setTimeout(() => updateCurtainPosition(50), 100);
 }
 
-// Update Map with Draggable Pin and Corridor Visuals
+// Update Map with Draggable Pin and Search Geometry
 async function updateMapGeospatial(tender) {
   if (markerLayer) map.removeLayer(markerLayer);
   if (bufferLayer) map.removeLayer(bufferLayer);
@@ -221,35 +563,40 @@ async function updateMapGeospatial(tender) {
   const lat = loc.lat;
   const lon = loc.lon;
 
-  // Custom pulse icon
-  const customIcon = L.divIcon({
-    className: 'custom-pin',
-    html: `<div style="background: #0284c7; width: 18px; height: 18px; border-radius: 50%; border: 3px solid #ffffff; box-shadow: 0 0 14px rgba(2, 132, 199, 0.8); cursor: grab;"></div>`,
-    iconSize: [18, 18],
-    iconAnchor: [9, 9]
+  // Tactical Crosshair Marker
+  const crosshairIcon = L.divIcon({
+    className: 'tactical-marker',
+    html: `
+      <div style="position: relative; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; cursor: grab;">
+        <div style="width: 14px; height: 14px; border: 2px solid #38bdf8; border-radius: 50%; background: rgba(56, 189, 248, 0.25); box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);"></div>
+        <div style="position: absolute; width: 22px; height: 1px; background: rgba(56, 189, 248, 0.8);"></div>
+        <div style="position: absolute; height: 22px; width: 1px; background: rgba(56, 189, 248, 0.8);"></div>
+      </div>
+    `,
+    iconSize: [22, 22],
+    iconAnchor: [11, 11]
   });
 
   markerLayer = L.marker([lat, lon], {
     draggable: true,
-    icon: customIcon
+    icon: crosshairIcon
   }).addTo(map);
 
   markerLayer.bindPopup(`
-    <div style="font-size: 0.78rem;">
+    <div style="font-size: 0.72rem; font-family: 'JetBrains Mono', monospace;">
       <strong>${tender.tender_number}</strong><br>
       ${tender.title}<br>
       <i>${loc.location_text || ''}</i><br>
-      <small style="color: #0284c7;">💡 Drag pin anywhere on map to re-evaluate</small>
+      <span style="color: #38bdf8;">DRAG PIN TO RE-CALIBRATE COORDINATES</span>
     </div>
   `);
 
-  // Handle pin drag and drop
   markerLayer.on('dragend', async (e) => {
     const pos = e.target.getLatLng();
     await repinTender(pos.lat, pos.lng);
   });
 
-  // Fetch search area geometry
+  // Fetch Search Area Geometry
   try {
     const res = await fetch(`/api/tenders/${tender.id}/search-area`);
     if (res.ok) {
@@ -257,23 +604,23 @@ async function updateMapGeospatial(tender) {
       bufferLayer = L.geoJSON(areaData.geometry_geojson, {
         style: {
           color: '#38bdf8',
-          weight: 2,
-          dashArray: '5, 5',
+          weight: 1.5,
+          dashArray: '4, 4',
           fillColor: '#0284c7',
-          fillOpacity: 0.12
+          fillOpacity: 0.1
         }
       }).addTo(map);
 
-      map.flyToBounds(bufferLayer.getBounds(), { padding: [50, 50], maxZoom: 15, duration: 1.0 });
+      map.flyToBounds(bufferLayer.getBounds(), { padding: [50, 50], maxZoom: 15, duration: 0.9 });
     } else {
-      map.flyTo([lat, lon], 14, { duration: 1.0 });
+      map.flyTo([lat, lon], 14, { duration: 0.8 });
     }
   } catch (e) {
-    map.flyTo([lat, lon], 14, { duration: 1.0 });
+    map.flyTo([lat, lon], 14, { duration: 0.8 });
   }
 }
 
-// Intelligent Topological Snapping
+// Smart Topological Snapping
 async function triggerSmartSnap() {
   if (!currentTender) return;
 
@@ -281,7 +628,7 @@ async function triggerSmartSnap() {
   const btnCard = document.getElementById('card-btn-snap');
   const originalHeaderHtml = btnHeader.innerHTML;
 
-  btnHeader.innerHTML = `<span class="badge-dot"></span> Snapping to River Corridor...`;
+  btnHeader.innerHTML = `SNAPPING TO CORRIDOR...`;
   btnHeader.disabled = true;
   if (btnCard) btnCard.disabled = true;
 
@@ -293,38 +640,33 @@ async function triggerSmartSnap() {
       const orig = data.original_coords;
       const snap = data.snapped_coords;
 
-      // Draw dashed vector line on map showing topological snap
+      // Draw dashed vector line on map
       if (snapVectorLayer) map.removeLayer(snapVectorLayer);
       snapVectorLayer = L.polyline([orig, snap], {
         color: '#f59e0b',
-        weight: 3,
-        dashArray: '6, 6'
+        weight: 2,
+        dashArray: '5, 5'
       }).addTo(map);
 
-      // Re-fetch tender data to reflect new coordinates in memory
+      // Re-fetch tender data to update state
       const tRes = await fetch(`/api/tenders/${currentTender.id}`);
       currentTender = await tRes.json();
       const idx = tenders.findIndex(t => t.id === currentTender.id);
       if (idx !== -1) tenders[idx] = currentTender;
 
-      // Animate map to snapped location
-      map.flyTo(snap, 15, { duration: 1.2 });
+      map.flyTo(snap, 15, { duration: 1.0 });
       await updateMapGeospatial(currentTender);
       refreshSatelliteImages(currentTender.id);
 
-      // Update telemetry note
       const noteEl = document.getElementById('snap-offset-telemetry');
       if (noteEl) {
-        noteEl.innerHTML = `<span style="color: #f59e0b; font-weight: 700;">⚡ Snapped ${data.offset_km} km to Waterway</span>: ${data.reason}`;
+        noteEl.innerHTML = `<span style="color: #f59e0b; font-weight: 700;">TOPOLOGICAL SNAP (+${data.offset_km} KM)</span>: ${data.reason.toUpperCase()}`;
       }
 
-      // Re-fetch verification
       await fetchVerification(currentTender.id);
-
-      // Switch to satellite vision tab to inspect snapped structure
       switchPanelTab('vision');
     } else {
-      alert(`Corridor check complete: ${data.reason}`);
+      alert(`Corridor Analysis Result: ${data.reason}`);
     }
   } catch (err) {
     console.error("Smart snap error:", err);
@@ -335,7 +677,7 @@ async function triggerSmartSnap() {
   }
 }
 
-// User Dragged Re-pinning
+// Human Dragged Re-pinning & Adaptive Recalibration
 async function repinTender(lat, lon) {
   if (!currentTender) return;
 
@@ -348,7 +690,6 @@ async function repinTender(lat, lon) {
     const idx = tenders.findIndex(t => t.id === currentTender.id);
     if (idx !== -1) tenders[idx] = currentTender;
 
-    // Refresh visuals
     refreshSatelliteImages(currentTender.id);
     await fetchVerification(currentTender.id);
 
@@ -356,16 +697,16 @@ async function repinTender(lat, lon) {
     if (noteEl) {
       const a = data.adaptive_learning;
       if (a) {
-        const feats = (a.emergent_features || []).slice(0, 2).join(', ');
-        noteEl.innerHTML = `<span style="color: #10b981; font-weight: 700;">🧠 Recalibrated (+${a.offset_km}km)</span>: ${a.environmental_shift} • Features: ${feats || 'Riverbed corridor'}`;
+        const feats = (a.emergent_features || []).slice(0, 2).join(', ').toUpperCase();
+        noteEl.innerHTML = `<span style="color: #10b981; font-weight: 700;">ADAPTIVE CALIBRATION (+${a.offset_km} KM)</span>: ${a.environmental_shift.toUpperCase()} | FEATURES: ${feats}`;
       } else {
-        noteEl.innerHTML = `📍 Re-pinned to (${lat.toFixed(4)}°N, ${lon.toFixed(4)}°E) — AI Re-evaluated!`;
+        noteEl.innerHTML = `RE-PINNED TO [${lat.toFixed(4)}°N, ${lon.toFixed(4)}°E]`;
       }
     }
 
     const specSnap = document.getElementById('spec-snap');
     if (specSnap && data.adaptive_learning) {
-      specSnap.textContent = `🧠 Recalibrated (+${data.adaptive_learning.offset_km}km)`;
+      specSnap.textContent = `CALIBRATED (+${data.adaptive_learning.offset_km} KM)`;
     }
   } catch (err) {
     console.error("Repin error:", err);
@@ -381,62 +722,13 @@ function switchPanelTab(tabName) {
     if (btn) btn.classList.toggle('active', t === tabName);
     if (pane) pane.classList.toggle('active', t === tabName);
   });
-}
 
-// Satellite Preview Mode Switcher
-function switchSatelliteView(mode) {
-  if (!currentTender) return;
-  const id = currentTender.id;
-  const leftHalf = document.getElementById('preview-half-before');
-  const rightHalf = document.getElementById('preview-half-after');
-  const imgLeft = document.getElementById('img-preview-before');
-  const imgRight = document.getElementById('img-preview-after');
-  const tagLeft = document.getElementById('tag-preview-left');
-  const tagRight = document.getElementById('tag-preview-right');
-
-  ['split', 'before', 'during', 'after', 'diff'].forEach(m => {
-    const btn = document.getElementById(`tab-sat-${m}`);
-    if (btn) btn.classList.toggle('active', m === mode);
-  });
-
-  if (mode === 'split') {
-    leftHalf.style.display = 'flex';
-    rightHalf.style.display = 'flex';
-    leftHalf.style.flex = '1';
-    rightHalf.style.flex = '1';
-    imgLeft.src = `/api/tenders/${id}/imagery/render/before?t=${Date.now()}`;
-    imgRight.src = `/api/tenders/${id}/imagery/render/diff_overlay?t=${Date.now()}`;
-    tagLeft.textContent = 'T0 Baseline (Pre-start)';
-    tagRight.textContent = 'Gemini Structure HUD';
-  } else if (mode === 'before') {
-    leftHalf.style.display = 'flex';
-    rightHalf.style.display = 'none';
-    leftHalf.style.flex = '1';
-    imgLeft.src = `/api/tenders/${id}/imagery/render/before?t=${Date.now()}`;
-    tagLeft.textContent = 'T0 Baseline (Pre-Award Satellite)';
-  } else if (mode === 'during') {
-    leftHalf.style.display = 'flex';
-    rightHalf.style.display = 'none';
-    leftHalf.style.flex = '1';
-    imgLeft.src = `/api/tenders/${id}/imagery/render/during?t=${Date.now()}`;
-    tagLeft.textContent = 'T1 Mid-Construction Satellite';
-  } else if (mode === 'after') {
-    leftHalf.style.display = 'flex';
-    rightHalf.style.display = 'none';
-    leftHalf.style.flex = '1';
-    imgLeft.src = `/api/tenders/${id}/imagery/render/after?t=${Date.now()}`;
-    tagLeft.textContent = 'T2 Post-Completion Satellite';
-  } else if (mode === 'diff') {
-    leftHalf.style.display = 'none';
-    rightHalf.style.display = 'flex';
-    rightHalf.style.flex = '1';
-    rightHalf.style.borderLeft = 'none';
-    imgRight.src = `/api/tenders/${id}/imagery/render/diff_overlay?t=${Date.now()}`;
-    tagRight.textContent = 'Gemini AI Vision Structural Target HUD';
+  if (tabName === 'vision') {
+    setTimeout(() => updateCurtainPosition(50), 50);
   }
 }
 
-// Map Satellite Overlay Toggle
+// Satellite Overlay on Map
 let currentOverlayOpacity = 0.88;
 
 function toggleMapSatelliteOverlay() {
@@ -448,7 +740,7 @@ function toggleMapSatelliteOverlay() {
     map.removeLayer(satelliteOverlayLayer);
     satelliteOverlayLayer = null;
     btn.classList.remove('active');
-    btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="m4.93 4.93 4.24 4.24"></path><path d="m14.83 9.17 4.24-4.24"></path></svg> Overlay AI Detection`;
+    btn.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="m4.93 4.93 4.24 4.24"></path><path d="m14.83 9.17 4.24-4.24"></path></svg> Map Overlay`;
     if (opacityWrap) opacityWrap.style.display = 'none';
     return;
   }
@@ -461,7 +753,7 @@ function toggleMapSatelliteOverlay() {
   }).addTo(map);
 
   btn.classList.add('active');
-  btn.innerHTML = `✓ AI Overlay Active`;
+  btn.innerHTML = `Overlay Active`;
   if (opacityWrap) opacityWrap.style.display = 'flex';
 }
 
@@ -474,12 +766,12 @@ function setOverlayOpacity(val) {
   }
 }
 
-// Trigger Verification Run
+// Execute Verification
 async function triggerVerification() {
   if (!currentTender) return;
   const btn = document.getElementById('btn-run-verify');
   const originalHtml = btn.innerHTML;
-  btn.innerHTML = `<span class="badge-dot"></span> Running Multimodal AI...`;
+  btn.innerHTML = `RUNNING FORENSIC AI...`;
   btn.disabled = true;
 
   try {
@@ -513,41 +805,37 @@ function displayVerificationResult(run) {
   const scores = run.scores;
   const verdict = scores.verdict;
 
-  // Banner
+  // Verdict Banner
   const banner = document.getElementById('verdict-banner');
-  banner.className = `verdict-banner verdict-${verdict.replace(/ /g, '_')}`;
+  banner.className = `verdict-card verdict-${verdict.replace(/ /g, '_')}`;
   document.getElementById('verdict-text').textContent = verdict;
-  document.getElementById('verdict-score').textContent = `Confidence Score: ${(scores.overall_score * 100).toFixed(1)}%`;
+  document.getElementById('verdict-score').textContent = `Confidence: ${(scores.overall_score * 100).toFixed(1)}%`;
 
-  // Score Bars
+  // Factor Bars
   setScoreBar('spatial', scores.spatial_score);
   setScoreBar('temporal', scores.temporal_score);
   setScoreBar('object', scores.object_score);
   setScoreBar('size', scores.size_score);
   setScoreBar('persistence', scores.persistence_score);
 
-  // Specs Grid
+  // Specs Table
   const specMatch = document.getElementById('spec-match');
-  if (specMatch) specMatch.textContent = `${(scores.object_score * 100).toFixed(0)}% Match`;
+  if (specMatch) specMatch.textContent = `${(scores.object_score * 100).toFixed(0)}% MATCH`;
 
-  // Evidence Cards in Dossier Tab
+  // Evidence Dossier Cards
   const cardsContainer = document.getElementById('evidence-cards');
   cardsContainer.innerHTML = '';
 
   (run.evidence || []).forEach(ev => {
     const card = document.createElement('div');
-    card.className = 'audit-card';
-    
-    let typeIcon = '🛰️';
-    if (ev.type === 'CLAIM') typeIcon = '📜';
-    else if (ev.type === 'INFERENCE') typeIcon = '⚖️';
+    card.className = 'chain-card';
 
     card.innerHTML = `
-      <div class="audit-header">
-        <span class="type-badge type-${ev.type}">${typeIcon} ${ev.type}</span>
-        <strong style="color: #f8fafc;">${ev.title}</strong>
+      <div class="chain-card-header">
+        <span class="chain-type-badge badge-${ev.type}">${ev.type}</span>
+        <strong style="color: #f8fafc; font-size: 0.72rem;">${ev.title}</strong>
       </div>
-      <div class="audit-desc">${ev.description}</div>
+      <div class="chain-desc">${ev.description}</div>
     `;
     cardsContainer.appendChild(card);
   });
@@ -561,7 +849,7 @@ function setScoreBar(id, val) {
   if (barEl) barEl.style.width = `${pct}%`;
 }
 
-// Modal and Upload Functions
+// Modal & Submission Logic
 let currentUploadTab = 'text';
 
 function openUploadModal() {
@@ -596,22 +884,22 @@ function loadSampleNotice(key) {
 
 async function submitTextTender() {
   const text = document.getElementById('tender-raw-text').value.trim();
-  if (!text) return alert("Please enter tender text");
+  if (!text) return alert("Notice text required.");
 
   closeUploadModal();
   try {
     const res = await fetch(`/api/pipeline/ingest-text?tender_text=${encodeURIComponent(text)}`, { method: 'POST' });
     const data = await res.json();
-    alert(`Tender successfully processed!\nTender: ${data.tender_number}\nIdentified Project: ${data.project_type}`);
+    alert(`Notice Processed: ${data.tender_number} [${data.project_type.toUpperCase()}]`);
     await loadTenders();
   } catch (e) {
-    alert("Pipeline extraction failed: " + e);
+    alert("Extraction error: " + e);
   }
 }
 
 async function submitFileTender() {
   const fileInput = document.getElementById('tender-file-input');
-  if (!fileInput.files.length) return alert("Please select a PDF notice");
+  if (!fileInput.files.length) return alert("Select a PDF document notice.");
 
   const formData = new FormData();
   formData.append('file', fileInput.files[0]);
@@ -620,14 +908,13 @@ async function submitFileTender() {
   try {
     const res = await fetch('/api/pipeline/ingest-pdf', { method: 'POST', body: formData });
     const data = await res.json();
-    alert(`Tender PDF successfully processed!\nTender: ${data.tender_number}\nProject: ${data.project_type}`);
+    alert(`PDF Notice Ingested: ${data.tender_number} [${data.project_type.toUpperCase()}]`);
     await loadTenders();
   } catch (e) {
-    alert("PDF pipeline failed: " + e);
+    alert("Ingestion error: " + e);
   }
 }
 
-// Window Onload Initialization
 window.addEventListener('DOMContentLoaded', () => {
   initMap();
   loadTenders();
