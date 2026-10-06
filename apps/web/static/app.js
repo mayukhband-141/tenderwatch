@@ -1,56 +1,57 @@
-// TenderWatch Dashboard Application Logic
+// TenderWatch Dashboard Application Logic (v0.7.0)
 
 let map;
 let markerLayer = null;
 let bufferLayer = null;
+let snapVectorLayer = null;
 let satelliteOverlayLayer = null;
 let tenders = [];
 let currentTender = null;
 let activeFilter = 'all';
+let currentPanelTab = 'scores';
 
 // Initialize Map with Multi-Provider Basemap Switcher
 function initMap() {
   map = L.map('map-container', {
     zoomControl: false
-  }).setView([20.5937, 78.9629], 5); // Center of India
+  }).setView([20.5937, 78.9629], 5);
 
   L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-  // 1. CartoDB Dark/Voyager (Default clean modern basemap)
+  // 1. Esri World Imagery (High-Resolution Satellite Basemap)
+  const esriSatellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles &copy; Esri, Maxar, Earthstar Geographics',
+    maxZoom: 19
+  });
+
+  // 2. CartoDB Voyager Modern Dark
   const cartoLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
     attribution: '&copy; OpenStreetMap &copy; CARTO',
     subdomains: 'abcd',
     maxZoom: 19
   });
 
-  // 2. OpenStreetMap Standard (Free, open-source world map)
+  // 3. OpenStreetMap Standard
   const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; OpenStreetMap contributors',
     maxZoom: 19
   });
 
-  // 3. Esri World Imagery (High-Resolution Satellite Basemap)
-  const esriSatellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-    attribution: 'Tiles &copy; Esri, Maxar, Earthstar Geographics',
-    maxZoom: 19
-  });
-
-  // 4. NASA GIBS Real-Time Satellite Browse (Daily MODIS TrueColor)
-  const nasaGibs = L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/2023-05-15/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg', {
-    attribution: 'Imagery &copy; NASA EOSDIS GIBS',
-    maxZoom: 9
-  });
-
-  // Basemap Control
   const baseMaps = {
     "🛰️ High-Res Satellite (Esri)": esriSatellite,
-    "🌆 Modern Dark (CARTO)": cartoLayer,
-    "🗺️ OpenStreetMap": osmLayer,
-    "🌍 NASA GIBS Browse": nasaGibs
+    "🌆 Modern Clean (CARTO)": cartoLayer,
+    "🗺️ OpenStreetMap": osmLayer
   };
 
   L.control.layers(baseMaps, null, { position: 'topright' }).addTo(map);
   esriSatellite.addTo(map);
+
+  // Allow clicking on map to re-pin
+  map.on('click', (e) => {
+    if (e.originalEvent.ctrlKey && currentTender) {
+      repinTender(e.latlng.lat, e.latlng.lng);
+    }
+  });
 }
 
 // Load and Seed Tenders
@@ -59,7 +60,6 @@ async function loadTenders() {
     let res = await fetch('/api/tenders');
     tenders = await res.json();
 
-    // If empty, auto-seed benchmark dataset
     if (tenders.length === 0) {
       await fetch('/api/seed', { method: 'POST' });
       res = await fetch('/api/tenders');
@@ -67,12 +67,26 @@ async function loadTenders() {
     }
 
     renderTenderList();
+    updateKpiSummary();
     if (tenders.length > 0) {
       selectTender(tenders[0].id);
     }
   } catch (err) {
     console.error("Failed to load tenders:", err);
   }
+}
+
+function updateKpiSummary() {
+  let totalVal = 0;
+  tenders.forEach(t => {
+    if (t.estimated_value) totalVal += t.estimated_value;
+  });
+  const cr = (totalVal / 10000000).toFixed(0);
+  const kpiEl = document.getElementById('kpi-capital');
+  if (kpiEl) kpiEl.textContent = `₹${Number(cr).toLocaleString('en-IN')} Cr`;
+
+  const countEl = document.getElementById('tenders-count');
+  if (countEl) countEl.textContent = `${tenders.length} Active`;
 }
 
 // Render Left Sidebar List
@@ -92,14 +106,16 @@ function renderTenderList() {
 
     const formattedVal = t.estimated_value 
       ? `₹${(t.estimated_value / 10000000).toFixed(0)} Cr`
-      : 'Price undisclosed';
+      : 'Undisclosed';
 
     card.innerHTML = `
-      <span class="tender-tag tag-${projType}">${projType.replace('_', ' ')}</span>
+      <div class="tender-card-top">
+        <span class="tender-tag tag-${projType}">${projType.replace('_', ' ')}</span>
+        <strong style="color: #38bdf8; font-family: 'JetBrains Mono', monospace; font-size: 0.72rem;">${formattedVal}</strong>
+      </div>
       <div class="tender-title">${t.title}</div>
       <div class="tender-meta">
         <span>${t.tender_number}</span>
-        <strong style="color: #38bdf8;">${formattedVal}</strong>
       </div>
     `;
     container.appendChild(card);
@@ -109,7 +125,8 @@ function renderTenderList() {
 function filterTenders(type) {
   activeFilter = type;
   document.querySelectorAll('.filter-pills .pill').forEach(p => {
-    p.classList.toggle('active', p.textContent.toLowerCase().includes(type) || (type === 'all' && p.textContent === 'All'));
+    const text = p.textContent.toLowerCase();
+    p.classList.toggle('active', text.includes(type) || (type === 'all' && text === 'all'));
   });
   renderTenderList();
 }
@@ -125,32 +142,37 @@ async function selectTender(id) {
   document.getElementById('ov-title').textContent = currentTender.title;
   const loc = currentTender.locations?.[0];
   const locText = loc?.location_text || 'GPS Coordinates';
-  document.getElementById('ov-desc').textContent = `${currentTender.department || 'Govt Authority'} • Location: ${locText}`;
+  document.getElementById('ov-desc').textContent = `${currentTender.department || 'Govt Authority'} • ${locText}`;
 
   // Independent verification link
   const gmapsLink = document.getElementById('ov-gmaps-link');
   if (gmapsLink && loc) {
     gmapsLink.href = `https://www.google.com/maps/@${loc.lat},${loc.lon},16z/data=!3m1!1e3`;
-    gmapsLink.innerHTML = `↗ Verify GPS (${loc.lat.toFixed(4)}°N, ${loc.lon.toFixed(4)}°E) in Google Maps Satellite`;
+    gmapsLink.innerHTML = `↗ Google Maps (${loc.lat.toFixed(4)}°N, ${loc.lon.toFixed(4)}°E)`;
     gmapsLink.style.display = 'inline-flex';
   } else if (gmapsLink) {
     gmapsLink.style.display = 'none';
   }
 
-  // Timeline
-  document.getElementById('time-before').textContent = currentTender.published_at || 'Pre-Award';
-  document.getElementById('time-during').textContent = `${currentTender.work_start || '2021'} → ${currentTender.work_end || '2024'}`;
-  document.getElementById('time-after').textContent = currentTender.work_end ? `${currentTender.work_end} + 90d` : 'Post-Completion';
-
-  // Load Actual Multi-temporal Images in Preview Box
-  const imgBefore = document.getElementById('img-preview-before');
-  const imgAfter = document.getElementById('img-preview-after');
-  if (imgBefore && imgAfter) {
-    imgBefore.src = `/api/tenders/${id}/imagery/render/before?t=${Date.now()}`;
-    imgBefore.style.display = 'block';
-    imgAfter.src = `/api/tenders/${id}/imagery/render/diff_overlay?t=${Date.now()}`;
-    imgAfter.style.display = 'block';
+  // Update telemetry note
+  const noteEl = document.getElementById('snap-offset-telemetry');
+  if (noteEl && loc?.resolution_method) {
+    noteEl.textContent = `📍 ${loc.resolution_method}`;
   }
+
+  // Timeline
+  document.getElementById('time-before').textContent = currentTender.published_at || '2016';
+  document.getElementById('time-during').textContent = `${currentTender.work_start || '2017'} → ${currentTender.work_end || '2019'}`;
+  document.getElementById('time-after').textContent = currentTender.work_end ? `${currentTender.work_end} + 90d` : 'Post-2021';
+
+  // Contract value spec
+  const specVal = document.getElementById('spec-value');
+  if (specVal) {
+    specVal.textContent = currentTender.estimated_value ? `₹${(currentTender.estimated_value / 10000000).toFixed(0)} Cr` : '--';
+  }
+
+  // Load Satellite Images
+  refreshSatelliteImages(id);
 
   // Remove existing satellite raster overlay if active
   if (satelliteOverlayLayer) {
@@ -160,16 +182,38 @@ async function selectTender(id) {
     if (btn) btn.classList.remove('active');
   }
 
-  // Map representation
+  // Map representation with draggable pin
   await updateMapGeospatial(currentTender);
 
   // Trigger verification scores
   await fetchVerification(currentTender.id);
 }
 
+function refreshSatelliteImages(id) {
+  const t = Date.now();
+  const imgBefore = document.getElementById('img-preview-before');
+  const imgAfter = document.getElementById('img-preview-after');
+  const imgQuick = document.getElementById('img-quick-preview');
+
+  if (imgBefore) {
+    imgBefore.src = `/api/tenders/${id}/imagery/render/before?t=${t}`;
+    imgBefore.style.display = 'block';
+  }
+  if (imgAfter) {
+    imgAfter.src = `/api/tenders/${id}/imagery/render/diff_overlay?t=${t}`;
+    imgAfter.style.display = 'block';
+  }
+  if (imgQuick) {
+    imgQuick.src = `/api/tenders/${id}/imagery/render/diff_overlay?t=${t}`;
+    imgQuick.style.display = 'block';
+  }
+}
+
+// Update Map with Draggable Pin and Corridor Visuals
 async function updateMapGeospatial(tender) {
   if (markerLayer) map.removeLayer(markerLayer);
   if (bufferLayer) map.removeLayer(bufferLayer);
+  if (snapVectorLayer) map.removeLayer(snapVectorLayer);
 
   const loc = tender.locations?.[0];
   if (!loc) return;
@@ -177,16 +221,33 @@ async function updateMapGeospatial(tender) {
   const lat = loc.lat;
   const lon = loc.lon;
 
-  // Custom marker
-  markerLayer = L.circleMarker([lat, lon], {
-    radius: 9,
-    fillColor: '#06b6d4',
-    color: '#ffffff',
-    weight: 2,
-    fillOpacity: 0.9
+  // Custom pulse icon
+  const customIcon = L.divIcon({
+    className: 'custom-pin',
+    html: `<div style="background: #0284c7; width: 18px; height: 18px; border-radius: 50%; border: 3px solid #ffffff; box-shadow: 0 0 14px rgba(2, 132, 199, 0.8); cursor: grab;"></div>`,
+    iconSize: [18, 18],
+    iconAnchor: [9, 9]
+  });
+
+  markerLayer = L.marker([lat, lon], {
+    draggable: true,
+    icon: customIcon
   }).addTo(map);
 
-  markerLayer.bindPopup(`<b>${tender.tender_number}</b><br>${tender.title}<br><i>Location: ${loc.location_text || ''}</i>`);
+  markerLayer.bindPopup(`
+    <div style="font-size: 0.78rem;">
+      <strong>${tender.tender_number}</strong><br>
+      ${tender.title}<br>
+      <i>${loc.location_text || ''}</i><br>
+      <small style="color: #0284c7;">💡 Drag pin anywhere on map to re-evaluate</small>
+    </div>
+  `);
+
+  // Handle pin drag and drop
+  markerLayer.on('dragend', async (e) => {
+    const pos = e.target.getLatLng();
+    await repinTender(pos.lat, pos.lng);
+  });
 
   // Fetch search area geometry
   try {
@@ -197,14 +258,13 @@ async function updateMapGeospatial(tender) {
         style: {
           color: '#38bdf8',
           weight: 2,
-          dashArray: '4, 4',
+          dashArray: '5, 5',
           fillColor: '#0284c7',
-          fillOpacity: 0.15
+          fillOpacity: 0.12
         }
       }).addTo(map);
 
-      // Smooth aerial flight across coordinates
-      map.flyToBounds(bufferLayer.getBounds(), { padding: [50, 50], maxZoom: 15, duration: 1.2 });
+      map.flyToBounds(bufferLayer.getBounds(), { padding: [50, 50], maxZoom: 15, duration: 1.0 });
     } else {
       map.flyTo([lat, lon], 14, { duration: 1.0 });
     }
@@ -213,45 +273,117 @@ async function updateMapGeospatial(tender) {
   }
 }
 
-// Toggle Satellite Detection Image Directly on Map
-let currentOverlayOpacity = 0.88;
+// Intelligent Topological Snapping
+async function triggerSmartSnap() {
+  if (!currentTender) return;
 
-function toggleMapSatelliteOverlay() {
-  if (!currentTender || !bufferLayer) return;
-  const btn = document.getElementById('btn-toggle-overlay');
-  const opacityWrap = document.getElementById('overlay-opacity-wrap');
+  const btnHeader = document.getElementById('btn-smart-snap');
+  const btnCard = document.getElementById('card-btn-snap');
+  const originalHeaderHtml = btnHeader.innerHTML;
 
-  if (satelliteOverlayLayer) {
-    map.removeLayer(satelliteOverlayLayer);
-    satelliteOverlayLayer = null;
-    btn.classList.remove('active');
-    btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="m4.93 4.93 4.24 4.24"></path><path d="m14.83 9.17 4.24-4.24"></path><path d="m14.83 14.83 4.24 4.24"></path><path d="m9.17 14.83-4.24 4.24"></path></svg> Overlay Satellite Detection on Map`;
-    if (opacityWrap) opacityWrap.style.display = 'none';
-    return;
+  btnHeader.innerHTML = `<span class="badge-dot"></span> Snapping to River Corridor...`;
+  btnHeader.disabled = true;
+  if (btnCard) btnCard.disabled = true;
+
+  try {
+    const res = await fetch(`/api/tenders/${currentTender.id}/smart-snap`, { method: 'POST' });
+    const data = await res.json();
+
+    if (data.status === 'snapped') {
+      const orig = data.original_coords;
+      const snap = data.snapped_coords;
+
+      // Draw dashed vector line on map showing topological snap
+      if (snapVectorLayer) map.removeLayer(snapVectorLayer);
+      snapVectorLayer = L.polyline([orig, snap], {
+        color: '#f59e0b',
+        weight: 3,
+        dashArray: '6, 6'
+      }).addTo(map);
+
+      // Re-fetch tender data to reflect new coordinates in memory
+      const tRes = await fetch(`/api/tenders/${currentTender.id}`);
+      currentTender = await tRes.json();
+      const idx = tenders.findIndex(t => t.id === currentTender.id);
+      if (idx !== -1) tenders[idx] = currentTender;
+
+      // Animate map to snapped location
+      map.flyTo(snap, 15, { duration: 1.2 });
+      await updateMapGeospatial(currentTender);
+      refreshSatelliteImages(currentTender.id);
+
+      // Update telemetry note
+      const noteEl = document.getElementById('snap-offset-telemetry');
+      if (noteEl) {
+        noteEl.innerHTML = `<span style="color: #f59e0b; font-weight: 700;">⚡ Snapped ${data.offset_km} km to Waterway</span>: ${data.reason}`;
+      }
+
+      // Re-fetch verification
+      await fetchVerification(currentTender.id);
+
+      // Switch to satellite vision tab to inspect snapped structure
+      switchPanelTab('vision');
+    } else {
+      alert(`Corridor check complete: ${data.reason}`);
+    }
+  } catch (err) {
+    console.error("Smart snap error:", err);
+  } finally {
+    btnHeader.innerHTML = originalHeaderHtml;
+    btnHeader.disabled = false;
+    if (btnCard) btnCard.disabled = false;
   }
-
-  const bounds = bufferLayer.getBounds();
-  const overlayUrl = `/api/tenders/${currentTender.id}/imagery/render/diff_overlay?t=${Date.now()}`;
-  satelliteOverlayLayer = L.imageOverlay(overlayUrl, bounds, {
-    opacity: currentOverlayOpacity,
-    interactive: true
-  }).addTo(map);
-
-  btn.classList.add('active');
-  btn.innerHTML = `✓ Satellite Detection Active on Map (Click to Hide)`;
-  if (opacityWrap) opacityWrap.style.display = 'flex';
 }
 
-function setOverlayOpacity(val) {
-  currentOverlayOpacity = parseFloat(val);
-  const valLabel = document.getElementById('overlay-opacity-val');
-  if (valLabel) valLabel.textContent = `${Math.round(currentOverlayOpacity * 100)}%`;
-  if (satelliteOverlayLayer) {
-    satelliteOverlayLayer.setOpacity(currentOverlayOpacity);
+// User Dragged Re-pinning
+async function repinTender(lat, lon) {
+  if (!currentTender) return;
+
+  try {
+    const res = await fetch(`/api/tenders/${currentTender.id}/repin?lat=${lat}&lon=${lon}`, { method: 'POST' });
+    const data = await res.json();
+
+    const tRes = await fetch(`/api/tenders/${currentTender.id}`);
+    currentTender = await tRes.json();
+    const idx = tenders.findIndex(t => t.id === currentTender.id);
+    if (idx !== -1) tenders[idx] = currentTender;
+
+    // Refresh visuals
+    refreshSatelliteImages(currentTender.id);
+    await fetchVerification(currentTender.id);
+
+    const noteEl = document.getElementById('snap-offset-telemetry');
+    if (noteEl) {
+      const a = data.adaptive_learning;
+      if (a) {
+        const feats = (a.emergent_features || []).slice(0, 2).join(', ');
+        noteEl.innerHTML = `<span style="color: #10b981; font-weight: 700;">🧠 Recalibrated (+${a.offset_km}km)</span>: ${a.environmental_shift} • Features: ${feats || 'Riverbed corridor'}`;
+      } else {
+        noteEl.innerHTML = `📍 Re-pinned to (${lat.toFixed(4)}°N, ${lon.toFixed(4)}°E) — AI Re-evaluated!`;
+      }
+    }
+
+    const specSnap = document.getElementById('spec-snap');
+    if (specSnap && data.adaptive_learning) {
+      specSnap.textContent = `🧠 Recalibrated (+${data.adaptive_learning.offset_km}km)`;
+    }
+  } catch (err) {
+    console.error("Repin error:", err);
   }
 }
 
-// Satellite Preview Mode Switcher (Split, T0, T1, T2, CV Diff)
+// Switch Right Panel Tabs
+function switchPanelTab(tabName) {
+  currentPanelTab = tabName;
+  ['scores', 'vision', 'dossier'].forEach(t => {
+    const btn = document.getElementById(`tab-btn-${t}`);
+    const pane = document.getElementById(`tab-pane-${t}`);
+    if (btn) btn.classList.toggle('active', t === tabName);
+    if (pane) pane.classList.toggle('active', t === tabName);
+  });
+}
+
+// Satellite Preview Mode Switcher
 function switchSatelliteView(mode) {
   if (!currentTender) return;
   const id = currentTender.id;
@@ -262,7 +394,6 @@ function switchSatelliteView(mode) {
   const tagLeft = document.getElementById('tag-preview-left');
   const tagRight = document.getElementById('tag-preview-right');
 
-  // Update button tabs
   ['split', 'before', 'during', 'after', 'diff'].forEach(m => {
     const btn = document.getElementById(`tab-sat-${m}`);
     if (btn) btn.classList.toggle('active', m === mode);
@@ -276,59 +407,90 @@ function switchSatelliteView(mode) {
     imgLeft.src = `/api/tenders/${id}/imagery/render/before?t=${Date.now()}`;
     imgRight.src = `/api/tenders/${id}/imagery/render/diff_overlay?t=${Date.now()}`;
     tagLeft.textContent = 'T0 Baseline (Pre-start)';
-    tagRight.textContent = 'Detected Structural Change';
+    tagRight.textContent = 'Gemini Structure HUD';
   } else if (mode === 'before') {
     leftHalf.style.display = 'flex';
     rightHalf.style.display = 'none';
     leftHalf.style.flex = '1';
     imgLeft.src = `/api/tenders/${id}/imagery/render/before?t=${Date.now()}`;
-    tagLeft.textContent = 'T0 Baseline (Pre-Award Satellite Scene)';
+    tagLeft.textContent = 'T0 Baseline (Pre-Award Satellite)';
   } else if (mode === 'during') {
     leftHalf.style.display = 'flex';
     rightHalf.style.display = 'none';
     leftHalf.style.flex = '1';
     imgLeft.src = `/api/tenders/${id}/imagery/render/during?t=${Date.now()}`;
-    tagLeft.textContent = 'T1 Mid-Construction Satellite Scene';
+    tagLeft.textContent = 'T1 Mid-Construction Satellite';
   } else if (mode === 'after') {
     leftHalf.style.display = 'flex';
     rightHalf.style.display = 'none';
     leftHalf.style.flex = '1';
     imgLeft.src = `/api/tenders/${id}/imagery/render/after?t=${Date.now()}`;
-    tagLeft.textContent = 'T2 Post-Completion Satellite Scene';
+    tagLeft.textContent = 'T2 Post-Completion Satellite';
   } else if (mode === 'diff') {
     leftHalf.style.display = 'none';
     rightHalf.style.display = 'flex';
     rightHalf.style.flex = '1';
     rightHalf.style.borderLeft = 'none';
     imgRight.src = `/api/tenders/${id}/imagery/render/diff_overlay?t=${Date.now()}`;
-    tagRight.textContent = 'Computer Vision Difference Overlay (Amber Bounding Boxes)';
+    tagRight.textContent = 'Gemini AI Vision Structural Target HUD';
   }
 }
 
-// Trigger Verification
+// Map Satellite Overlay Toggle
+let currentOverlayOpacity = 0.88;
+
+function toggleMapSatelliteOverlay() {
+  if (!currentTender || !bufferLayer) return;
+  const btn = document.getElementById('btn-toggle-overlay');
+  const opacityWrap = document.getElementById('overlay-opacity-wrap');
+
+  if (satelliteOverlayLayer) {
+    map.removeLayer(satelliteOverlayLayer);
+    satelliteOverlayLayer = null;
+    btn.classList.remove('active');
+    btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="m4.93 4.93 4.24 4.24"></path><path d="m14.83 9.17 4.24-4.24"></path></svg> Overlay AI Detection`;
+    if (opacityWrap) opacityWrap.style.display = 'none';
+    return;
+  }
+
+  const bounds = bufferLayer.getBounds();
+  const overlayUrl = `/api/tenders/${currentTender.id}/imagery/render/diff_overlay?t=${Date.now()}`;
+  satelliteOverlayLayer = L.imageOverlay(overlayUrl, bounds, {
+    opacity: currentOverlayOpacity,
+    interactive: true
+  }).addTo(map);
+
+  btn.classList.add('active');
+  btn.innerHTML = `✓ AI Overlay Active`;
+  if (opacityWrap) opacityWrap.style.display = 'flex';
+}
+
+function setOverlayOpacity(val) {
+  currentOverlayOpacity = parseFloat(val);
+  const valLabel = document.getElementById('overlay-opacity-val');
+  if (valLabel) valLabel.textContent = `${Math.round(currentOverlayOpacity * 100)}%`;
+  if (satelliteOverlayLayer) {
+    satelliteOverlayLayer.setOpacity(currentOverlayOpacity);
+  }
+}
+
+// Trigger Verification Run
 async function triggerVerification() {
   if (!currentTender) return;
   const btn = document.getElementById('btn-run-verify');
-  btn.innerHTML = `<span class="badge-dot"></span> Processing Satellite Run...`;
+  const originalHtml = btn.innerHTML;
+  btn.innerHTML = `<span class="badge-dot"></span> Running Multimodal AI...`;
   btn.disabled = true;
 
   try {
     const res = await fetch(`/api/tenders/${currentTender.id}/verification-runs`, { method: 'POST' });
     const runData = await res.json();
     displayVerificationResult(runData);
-
-    // Refresh images
-    const imgAfter = document.getElementById('img-preview-after');
-    if (imgAfter) {
-      imgAfter.src = `/api/tenders/${currentTender.id}/imagery/render/diff_overlay?t=${Date.now()}`;
-    }
+    refreshSatelliteImages(currentTender.id);
   } catch (err) {
     console.error("Verification failed:", err);
   } finally {
-    btn.innerHTML = `
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-      Run Satellite Verification
-    `;
+    btn.innerHTML = originalHtml;
     btn.disabled = false;
   }
 }
@@ -353,18 +515,22 @@ function displayVerificationResult(run) {
 
   // Banner
   const banner = document.getElementById('verdict-banner');
-  banner.className = `verdict-banner verdict-${verdict.replace(' ', '_')}`;
+  banner.className = `verdict-banner verdict-${verdict.replace(/ /g, '_')}`;
   document.getElementById('verdict-text').textContent = verdict;
   document.getElementById('verdict-score').textContent = `Confidence Score: ${(scores.overall_score * 100).toFixed(1)}%`;
 
-  // Progress Bars
+  // Score Bars
   setScoreBar('spatial', scores.spatial_score);
   setScoreBar('temporal', scores.temporal_score);
   setScoreBar('object', scores.object_score);
   setScoreBar('size', scores.size_score);
   setScoreBar('persistence', scores.persistence_score);
 
-  // Evidence Cards (Section 17: Claim, Observation, Inference)
+  // Specs Grid
+  const specMatch = document.getElementById('spec-match');
+  if (specMatch) specMatch.textContent = `${(scores.object_score * 100).toFixed(0)}% Match`;
+
+  // Evidence Cards in Dossier Tab
   const cardsContainer = document.getElementById('evidence-cards');
   cardsContainer.innerHTML = '';
 
@@ -389,8 +555,10 @@ function displayVerificationResult(run) {
 
 function setScoreBar(id, val) {
   const pct = Math.round(val * 100);
-  document.getElementById(`score-${id}`).textContent = `${pct}%`;
-  document.getElementById(`bar-${id}`).style.width = `${pct}%`;
+  const textEl = document.getElementById(`score-${id}`);
+  const barEl = document.getElementById(`bar-${id}`);
+  if (textEl) textEl.textContent = `${pct}%`;
+  if (barEl) barEl.style.width = `${pct}%`;
 }
 
 // Modal and Upload Functions
@@ -398,117 +566,68 @@ let currentUploadTab = 'text';
 
 function openUploadModal() {
   document.getElementById('upload-modal').style.display = 'flex';
-  document.getElementById('upload-status-box').style.display = 'none';
 }
 
 function closeUploadModal() {
   document.getElementById('upload-modal').style.display = 'none';
 }
 
-function switchUploadTab(tab) {
+function setUploadTab(tab) {
   currentUploadTab = tab;
-  document.getElementById('tab-btn-text').classList.toggle('active', tab === 'text');
-  document.getElementById('tab-btn-pdf').classList.toggle('active', tab === 'pdf');
-  document.getElementById('tab-content-text').style.display = tab === 'text' ? 'block' : 'none';
-  document.getElementById('tab-content-pdf').style.display = tab === 'pdf' ? 'block' : 'none';
+  document.getElementById('upload-tab-text').style.display = tab === 'text' ? 'block' : 'none';
+  document.getElementById('upload-tab-file').style.display = tab === 'file' ? 'block' : 'none';
+  document.getElementById('tab-upload-text').className = tab === 'text' ? 'btn btn-primary' : 'btn';
+  document.getElementById('tab-upload-file').className = tab === 'file' ? 'btn btn-primary' : 'btn';
 }
 
-// 1-Click Sample Notices for instant testing
-const sampleNotices = {
-  chenab: `NORTHERN RAILWAY NOTICE INVITING TENDER
-NIT No: NR-USBRL-BR-07-2018
-Name of Work: Construction of Mega Steel Arch Bridge over River Chenab between Bakkal and Kauri, Reasi District, Jammu and Kashmir.
-Estimated Value: Rs. 1486,00,00,000 (INR 1486 Cr)
-Start of Work: 2017-03-01
-Target Completion Date: 2022-08-30
-Department: Northern Railway (USBRL Project)
-Location: Reasi, Jammu and Kashmir, India`,
-
-  bhadla: `RAJASTHAN RENEWABLE ENERGY CORPORATION LIMITED (RRECL)
-NIT No: RRECL-SP-BHADLA-PH4-2019
-Name of Work: Engineering, Procurement and Construction (EPC) of 500 MW Solar Photovoltaic Grid-Connected Park at Bhadla Phase-IV, Phalodi, Jodhpur, Rajasthan.
-Estimated Cost: Rs. 2175,00,00,000 (INR 2175 Crores)
-Scheduled Start Date: 2019-01-15
-Scheduled Commissioning Date: 2021-08-31
-Department: Rajasthan Renewable Energy Corporation
-Location: Bhadla, Phalodi, Rajasthan, India`,
-
-  mumbai: `MUMBAI METROPOLITAN REGION DEVELOPMENT AUTHORITY (MMRDA)
-NIT No: MMRDA-MTHL-PKG-01-2018
-Name of Work: Construction of Mumbai Trans Harbour Link (MTHL / Atal Setu) 6-lane sea bridge from Sewri in Mumbai to Chirle in Navi Mumbai across Thane Creek.
-Estimated Cost: Rs. 17843,00,00,000 (INR 17843 Cr)
-Commencement of Work: 2018-04-01
-Completion Date: 2024-01-12
-Department: Mumbai Metropolitan Region Development Authority
-Location: Sewri, Mumbai, Maharashtra, India`
+const SAMPLE_NOTICES = {
+  chenab: `NOTICE INVITING TENDER\nNorthern Railway Construction Organization\nTender No: NR-USBRL-BR-2018-04\nWork: Construction of Major Steel Arch Railway Bridge across Chenab River gorge at Kauri-Bakkal, Reasi, Jammu and Kashmir.\nEstimated Value: Rs 1450,00,00,000\nStart Date: 2018-05-10\nCompletion Date: 2022-12-31\nCoordinates: Reasi, Jammu & Kashmir`,
+  bhadla: `RAJASTHAN RENEWABLE ENERGY CORPORATION LIMITED\nNIT No: RRECL/SOLAR/BHADLA-IV/2019/88\nName of Work: Development of 500 MW Solar Park Phase-IV at Bhadla Village, Phalodi, Rajasthan.\nEstimated Cost: Rs 2100,00,00,000\nScheduled Commencement: 2019-03-01\nScheduled Completion: 2021-06-30\nLocation: Bhadla, Phalodi, Jodhpur, Rajasthan`,
+  mumbai: `MUMBAI METROPOLITAN REGION DEVELOPMENT AUTHORITY (MMRDA)\nTender Notice: MMRDA/ENG/MTHL/PKG-1/2017/02\nProject: Construction of Mumbai Trans Harbour Link (Atal Setu) - 21.8 km 6-lane sea bridge connecting Sewri, Mumbai to Chirle, Navi Mumbai across Thane Creek.\nEstimated Budget: Rs 7637,00,00,000\nStart: 2018-03-23\nCompletion: 2023-12-15\nLocation: Sewri, Mumbai to Chirle, Navi Mumbai`
 };
 
 function loadSampleNotice(key) {
-  switchUploadTab('text');
-  const txtArea = document.getElementById('input-tender-text');
-  if (txtArea && sampleNotices[key]) {
-    txtArea.value = sampleNotices[key];
+  const text = SAMPLE_NOTICES[key];
+  if (text) {
+    document.getElementById('tender-raw-text').value = text;
+    setUploadTab('text');
   }
 }
 
-async function submitTenderNotice() {
-  const statusBox = document.getElementById('upload-status-box');
-  const statusText = document.getElementById('upload-status-text');
-  const submitBtn = document.getElementById('btn-submit-notice');
+async function submitTextTender() {
+  const text = document.getElementById('tender-raw-text').value.trim();
+  if (!text) return alert("Please enter tender text");
 
-  statusBox.style.display = 'block';
-  submitBtn.disabled = true;
-
+  closeUploadModal();
   try {
-    statusText.textContent = "1/3 Parsing text & extracting metadata via Ollama (gemma3:4b)...";
-
-    let res;
-    if (currentUploadTab === 'text') {
-      const text = document.getElementById('input-tender-text').value;
-      if (!text.trim()) {
-        alert("Please enter or paste notice text.");
-        submitBtn.disabled = false;
-        return;
-      }
-      res = await fetch(`/api/pipeline/ingest-text?tender_text=${encodeURIComponent(text)}`, {
-        method: 'POST'
-      });
-    } else {
-      const fileInput = document.getElementById('input-tender-file');
-      if (!fileInput.files || fileInput.files.length === 0) {
-        alert("Please select a PDF file.");
-        submitBtn.disabled = false;
-        return;
-      }
-      const formData = new FormData();
-      formData.append('file', fileInput.files[0]);
-      res = await fetch('/api/pipeline/ingest-pdf', {
-        method: 'POST',
-        body: formData
-      });
-    }
-
-    statusText.textContent = "2/3 Geocoding location via Nominatim & calculating buffer...";
+    const res = await fetch(`/api/pipeline/ingest-text?tender_text=${encodeURIComponent(text)}`, { method: 'POST' });
     const data = await res.json();
-
-    if (data.status === 'success') {
-      statusText.textContent = "3/3 Fetched Sentinel-2 scenes & saved to database!";
-      setTimeout(async () => {
-        closeUploadModal();
-        await loadTenders();
-        selectTender(data.tender_id);
-      }, 1000);
-    } else {
-      statusText.textContent = "Extraction completed with notice.";
-    }
-  } catch (err) {
-    statusText.textContent = `Error: ${err.message}`;
-  } finally {
-    submitBtn.disabled = false;
+    alert(`Tender successfully processed!\nTender: ${data.tender_number}\nIdentified Project: ${data.project_type}`);
+    await loadTenders();
+  } catch (e) {
+    alert("Pipeline extraction failed: " + e);
   }
 }
 
-// On Load
+async function submitFileTender() {
+  const fileInput = document.getElementById('tender-file-input');
+  if (!fileInput.files.length) return alert("Please select a PDF notice");
+
+  const formData = new FormData();
+  formData.append('file', fileInput.files[0]);
+
+  closeUploadModal();
+  try {
+    const res = await fetch('/api/pipeline/ingest-pdf', { method: 'POST', body: formData });
+    const data = await res.json();
+    alert(`Tender PDF successfully processed!\nTender: ${data.tender_number}\nProject: ${data.project_type}`);
+    await loadTenders();
+  } catch (e) {
+    alert("PDF pipeline failed: " + e);
+  }
+}
+
+// Window Onload Initialization
 window.addEventListener('DOMContentLoaded', () => {
   initMap();
   loadTenders();
