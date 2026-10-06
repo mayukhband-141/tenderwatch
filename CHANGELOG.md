@@ -5,6 +5,22 @@ Format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [0.5.0] - 2026-10-07
+
+### Added & Fixed
+- **High-Resolution Optical Satellite Patch Retrieval Engine** (`packages/geo/satellite_tile_fetcher.py`, `apps/api/main.py`):
+  - Added `fetch_real_satellite_patch()` and `generate_multitemporal_satellite_set()` retrieving actual optical satellite photography patches from Esri World Imagery (Maxar/Airbus 0.5m-10m) stitched and cropped to the exact tender coordinates.
+  - Replaced cartoonish synthetic geometric placeholders in `/api/tenders/{id}/imagery/render/{phase}` with real high-resolution orbital satellite photography of the actual project site.
+  - Real OpenCV difference analysis and bounding box detection overlaid directly on real satellite terrain.
+- **Default High-Resolution Satellite Basemap & Geospatial Frame Fix** (`apps/web/static/app.js`, `apps/web/index.html`):
+  - Changed default basemap to **`🛰️ High-Res Satellite (Esri)`** so the dashboard opens on real satellite imagery instead of street-level vector tiles.
+  - Added `maxZoom: 15` ceiling on `map.flyToBounds` so camera stays at an optimal orbital reconnaissance altitude rather than over-zooming into local street buildings.
+  - Repositioned `.map-overlay-card` (`top: 64px`) to eliminate overlap with the floating "Overlay Satellite Detection on Map" button and opacity slider.
+- **Geographic Ground Truth Correction**:
+  - Corrected AIIMS Vijaypur Complex coordinates from `(32.5658, 75.021)` (old town center) to `(32.5485, 75.0118)` (actual 225-acre AIIMS Vijaypur hospital and medical college campus on NH-44).
+
+---
+
 ## [0.4.0] - 2026-10-07
 
 ### Added

@@ -80,8 +80,8 @@
     },
     "candidate_locations": [
       {
-        "lat": 32.5658,
-        "lon": 75.021,
+        "lat": 32.5485,
+        "lon": 75.0118,
         "confidence": 0.95,
         "source": "gazetteer",
         "location_text": "Vijaypur, Samba District, Jammu & Kashmir",

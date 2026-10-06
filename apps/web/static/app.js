@@ -43,14 +43,14 @@ function initMap() {
 
   // Basemap Control
   const baseMaps = {
+    "🛰️ High-Res Satellite (Esri)": esriSatellite,
     "🌆 Modern Dark (CARTO)": cartoLayer,
     "🗺️ OpenStreetMap": osmLayer,
-    "🛰️ High-Res Satellite (Esri)": esriSatellite,
     "🌍 NASA GIBS Browse": nasaGibs
   };
 
   L.control.layers(baseMaps, null, { position: 'topright' }).addTo(map);
-  cartoLayer.addTo(map);
+  esriSatellite.addTo(map);
 }
 
 // Load and Seed Tenders
@@ -193,12 +193,12 @@ async function updateMapGeospatial(tender) {
       }).addTo(map);
 
       // Smooth aerial flight across coordinates
-      map.flyToBounds(bufferLayer.getBounds(), { padding: [50, 50], duration: 1.2 });
+      map.flyToBounds(bufferLayer.getBounds(), { padding: [50, 50], maxZoom: 15, duration: 1.2 });
     } else {
-      map.flyTo([lat, lon], 13, { duration: 1.0 });
+      map.flyTo([lat, lon], 14, { duration: 1.0 });
     }
   } catch (e) {
-    map.flyTo([lat, lon], 13, { duration: 1.0 });
+    map.flyTo([lat, lon], 14, { duration: 1.0 });
   }
 }
 
