@@ -28,6 +28,10 @@ wheels/
 *.egg-info/
 .installed.cfg
 *.egg
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
 
 # Node / Web
 node_modules/

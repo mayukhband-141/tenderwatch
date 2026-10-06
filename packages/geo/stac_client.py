@@ -8,6 +8,35 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_STAC_URL = os.getenv("STAC_API_URL", "https://earth-search.aws.element84.com/v1")
 
+import time
+
+def download_scene_preview(scene: Dict[str, Any], output_dir: str) -> Optional[str]:
+    """
+    Downloads scene thumbnail or visual preview to local storage.
+    Creates directory if needed. Returns local path on success, else None.
+    """
+    url = scene.get("thumbnail_url") or scene.get("visual_url")
+    if not url:
+        return None
+
+    os.makedirs(output_dir, exist_ok=True)
+    scene_id = scene.get("scene_id", "scene")
+    ext = ".jpg" if ("jpg" in url.lower() or "jpeg" in url.lower()) else ".tif"
+    out_path = os.path.join(output_dir, f"{scene_id}_preview{ext}")
+
+    try:
+        with httpx.Client(timeout=15.0, follow_redirects=True) as client:
+            with client.stream("GET", url) as resp:
+                if resp.status_code == 200:
+                    with open(out_path, "wb") as f:
+                        for chunk in resp.iter_bytes(chunk_size=8192):
+                            f.write(chunk)
+                    return out_path
+    except Exception as e:
+        logger.warning(f"Failed to download scene preview from {url}: {e}")
+
+    return None
+
 class SatelliteSTACClient:
     """
     Client for querying Sentinel-2 scenes via STAC API (Earth Search / Copernicus Data Space).
@@ -23,10 +52,12 @@ class SatelliteSTACClient:
         end_date: datetime,
         max_cloud_cover: float = 20.0,
         limit: int = 10,
-        collection: str = "sentinel-2-l2a"
+        collection: str = "sentinel-2-l2a",
+        max_retries: int = 2
     ) -> List[Dict[str, Any]]:
         """
-        Queries STAC search endpoint for scenes overlapping bbox within [start_date, end_date].
+        Queries STAC search endpoint for scenes overlapping bbox within [start_date, end_date]
+        with automatic exponential backoff retry.
         """
         datetime_range = f"{start_date.strftime('%Y-%m-%dT00:00:00Z')}/{end_date.strftime('%Y-%m-%dT23:59:59Z')}"
         search_payload = {
@@ -40,17 +71,23 @@ class SatelliteSTACClient:
             "sortby": [{"field": "properties.datetime", "direction": "desc"}]
         }
 
-        try:
-            with httpx.Client(timeout=10.0) as client:
-                resp = client.post(f"{self.stac_api_url}/search", json=search_payload)
-                if resp.status_code == 200:
-                    data = resp.json()
-                    features = data.get("features", [])
-                    return [self._format_feature(f) for f in features]
-                else:
-                    logger.warning(f"STAC search returned HTTP {resp.status_code}: {resp.text}")
-        except Exception as e:
-            logger.warning(f"Live STAC query failed ({e}), using deterministic simulation fallback.")
+        last_error = None
+        for attempt in range(max_retries + 1):
+            try:
+                with httpx.Client(timeout=8.0) as client:
+                    resp = client.post(f"{self.stac_api_url}/search", json=search_payload)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        features = data.get("features", [])
+                        return [self._format_feature(f) for f in features]
+                    else:
+                        logger.warning(f"STAC search returned HTTP {resp.status_code}: {resp.text[:100]}")
+            except Exception as e:
+                last_error = e
+                if attempt < max_retries:
+                    time.sleep(1.5 ** attempt)
+
+        logger.info(f"Live STAC query unavailable ({last_error}), using deterministic simulation fallback.")
 
         # Offline / fallback deterministic scene generator for testing & demo reproducibility
         return self._generate_simulated_scenes(bbox, start_date, end_date, max_cloud_cover, limit)

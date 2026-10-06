@@ -2,11 +2,18 @@ import numpy as np
 from typing import Dict, Any, List, Tuple
 from PIL import Image, ImageDraw
 
+try:
+    import cv2
+    HAS_OPENCV = True
+except ImportError:
+    HAS_OPENCV = False
+
 def detect_image_changes(
     image_t0: np.ndarray,
     image_t1: np.ndarray,
     threshold: int = 35,
-    min_area_pixels: int = 50
+    min_area_pixels: int = 50,
+    apply_morphology: bool = True
 ) -> Dict[str, Any]:
     """
     Classical change detection implementation as specified in Section 13:
@@ -33,34 +40,66 @@ def detect_image_changes(
     # Thresholding
     binary_mask = (diff > threshold).astype(np.uint8)
 
-    # Simple 2D connected component labeling without external binary dependencies
-    labeled_map, num_features = simple_connected_components(binary_mask)
+    # Morphological filtering (remove isolated noise pixels, smooth boundaries)
+    if apply_morphology and HAS_OPENCV and binary_mask.size > 0:
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
+        binary_mask = cv2.morphologyEx(binary_mask, cv2.MORPH_OPEN, kernel)
 
     candidate_regions = []
     total_change_pixels = 0
 
-    for feat_id in range(1, num_features + 1):
-        points = np.argwhere(labeled_map == feat_id)
-        area = len(points)
-        if area < min_area_pixels:
-            continue
+    if HAS_OPENCV:
+        num_labels, labeled_map, stats, centroids = cv2.connectedComponentsWithStats(
+            binary_mask, connectivity=8
+        )
+        for feat_id in range(1, num_labels):
+            area = int(stats[feat_id, cv2.CC_STAT_AREA])
+            if area < min_area_pixels:
+                continue
 
-        total_change_pixels += area
-        min_y, min_x = points.min(axis=0)
-        max_y, max_x = points.max(axis=0)
+            total_change_pixels += area
+            min_x = int(stats[feat_id, cv2.CC_STAT_LEFT])
+            min_y = int(stats[feat_id, cv2.CC_STAT_TOP])
+            width = int(stats[feat_id, cv2.CC_STAT_WIDTH])
+            height = int(stats[feat_id, cv2.CC_STAT_HEIGHT])
+            max_x = min_x + width - 1
+            max_y = min_y + height - 1
 
-        width = int(max_x - min_x + 1)
-        height = int(max_y - min_y + 1)
-        aspect_ratio = float(max(width, height)) / float(max(1, min(width, height)))
+            cx, cy = centroids[feat_id]
+            aspect_ratio = float(max(width, height)) / float(max(1, min(width, height)))
 
-        candidate_regions.append({
-            "region_id": feat_id,
-            "bbox_pixels": [int(min_x), int(min_y), int(max_x), int(max_y)],
-            "center_pixels": [int((min_x + max_x) // 2), int((min_y + max_y) // 2)],
-            "pixel_area": int(area),
-            "aspect_ratio": round(aspect_ratio, 2),
-            "is_linear": aspect_ratio >= 3.0
-        })
+            candidate_regions.append({
+                "region_id": int(feat_id),
+                "bbox_pixels": [int(min_x), int(min_y), int(max_x), int(max_y)],
+                "center_pixels": [int(round(cx)), int(round(cy))],
+                "pixel_area": int(area),
+                "aspect_ratio": round(aspect_ratio, 2),
+                "is_linear": aspect_ratio >= 3.0
+            })
+    else:
+        labeled_map, num_features = simple_connected_components(binary_mask)
+        for feat_id in range(1, num_features + 1):
+            points = np.argwhere(labeled_map == feat_id)
+            area = len(points)
+            if area < min_area_pixels:
+                continue
+
+            total_change_pixels += area
+            min_y, min_x = points.min(axis=0)
+            max_y, max_x = points.max(axis=0)
+
+            width = int(max_x - min_x + 1)
+            height = int(max_y - min_y + 1)
+            aspect_ratio = float(max(width, height)) / float(max(1, min(width, height)))
+
+            candidate_regions.append({
+                "region_id": feat_id,
+                "bbox_pixels": [int(min_x), int(min_y), int(max_x), int(max_y)],
+                "center_pixels": [int((min_x + max_x) // 2), int((min_y + max_y) // 2)],
+                "pixel_area": int(area),
+                "aspect_ratio": round(aspect_ratio, 2),
+                "is_linear": aspect_ratio >= 3.0
+            })
 
     candidate_regions.sort(key=lambda r: r["pixel_area"], reverse=True)
 
@@ -73,7 +112,7 @@ def detect_image_changes(
 
 def simple_connected_components(binary: np.ndarray) -> Tuple[np.ndarray, int]:
     """
-    Lightweight 8-connectivity connected components labeling.
+    Lightweight fallback 8-connectivity connected components labeling.
     """
     h, w = binary.shape
     labeled = np.zeros((h, w), dtype=np.int32)

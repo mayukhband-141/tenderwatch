@@ -3,7 +3,7 @@ import json
 import logging
 from datetime import datetime, date
 from typing import List, Dict, Any, Optional
-from fastapi import FastAPI, Depends, HTTPException, Query, BackgroundTasks, status
+from fastapi import FastAPI, Depends, HTTPException, Query, BackgroundTasks, status, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from apps.api.database import engine, Base, get_db
 from apps.api.models import Tender, Location, Project, Imagery, Observation, VerificationRun, Evidence, TenderDocument
+from apps.api.logging_config import setup_logging, metrics
 from packages.schemas.tender import (
     TenderCreate, TenderResponse, SearchAreaResponse, 
     ImagerySearchRequest, ImagerySearchResponse, ImageryScene,
@@ -18,12 +19,14 @@ from packages.schemas.tender import (
     Verdict, VerificationStatus
 )
 from packages.geo.search_area import calculate_search_geometry
-from packages.geo.stac_client import SatelliteSTACClient
+from packages.geo.stac_client import SatelliteSTACClient, download_scene_preview
+from packages.geo.geocoder import geocode_location_text
+from packages.crawler.pdf_parser import parse_tender_pdf
 from packages.cv.change_detection import detect_image_changes, generate_synthetic_phase_imagery
 from packages.cv.scoring import calculate_verification_scores, generate_evidence_chain
 import numpy as np
 
-logging.basicConfig(level=logging.INFO)
+setup_logging(level=logging.INFO)
 logger = logging.getLogger("tenderwatch.api")
 
 # Initialize database tables
@@ -70,6 +73,10 @@ def health_check():
         "version": "0.1.0"
     }
 
+@app.get("/api/metrics")
+def get_metrics():
+    return metrics.get_all()
+
 # ==========================================
 # 1. Tender Ingestion & Retrieval (Sec 19)
 # ==========================================
@@ -95,6 +102,7 @@ def get_tender(tender_id: int, db: Session = Depends(get_db)):
 
 @app.post("/api/tenders/ingest", response_model=TenderResponse, status_code=status.HTTP_201_CREATED)
 def ingest_tender(payload: TenderCreate, db: Session = Depends(get_db)):
+    metrics.inc("tenders_ingested")
     # Check duplicate
     existing = db.query(Tender).filter(Tender.tender_number == payload.tender_number).first()
     if existing:
@@ -207,9 +215,80 @@ def get_tender_search_area(tender_id: int, db: Session = Depends(get_db)):
         center=search_geom["center"]
     )
 
+@app.post("/api/geo/geocode")
+def geocode_query(query: str, country: str = "India"):
+    """
+    Nominatim OpenStreetMap geocoding endpoint for arbitrary place names.
+    """
+    metrics.inc("geocoding_queries")
+    results = geocode_location_text(query, country=country)
+    if not results:
+        metrics.inc("geocoding_failures")
+    return {"query": query, "results": results}
+
+@app.post("/api/tenders/{tender_id}/geolocate")
+def geolocate_tender(tender_id: int, db: Session = Depends(get_db)):
+    """
+    Automatically resolves GPS coordinates for a tender using Nominatim.
+    """
+    tender = db.query(Tender).filter(Tender.id == tender_id).first()
+    if not tender:
+        raise HTTPException(status_code=404, detail="Tender not found")
+
+    query_text = tender.title
+    if tender.locations and tender.locations[0].location_text:
+        query_text = tender.locations[0].location_text
+
+    metrics.inc("geocoding_queries")
+    results = geocode_location_text(query_text)
+    if not results:
+        metrics.inc("geocoding_failures")
+        return {"tender_id": tender_id, "status": "no_results_found", "candidates": []}
+
+    top_match = results[0]
+    if not tender.locations:
+        new_loc = Location(
+            tender_id=tender.id,
+            lat=top_match["lat"],
+            lon=top_match["lon"],
+            location_text=top_match["display_name"],
+            source="nominatim",
+            confidence=top_match["confidence"]
+        )
+        db.add(new_loc)
+        db.commit()
+
+    return {"tender_id": tender_id, "status": "geocoded", "top_match": top_match, "candidates": results}
+
 # ==========================================
 # 3. Satellite Imagery APIs (Sec 19 & 10)
 # ==========================================
+
+@app.post("/api/tenders/{tender_id}/imagery/download-preview")
+def download_imagery_preview(
+    tender_id: int,
+    scene_id: str,
+    preview_url: Optional[str] = None
+):
+    """
+    Downloads scene thumbnail/visual preview locally (Sprint B1 / Task 10).
+    """
+    output_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "imagery", "previews"))
+    scene_payload = {"scene_id": scene_id, "thumbnail_url": preview_url, "visual_url": preview_url}
+    local_path = download_scene_preview(scene_payload, output_dir=output_dir)
+    if not local_path:
+        metrics.inc("imagery_download_failures")
+        raise HTTPException(status_code=400, detail="Could not download preview or URL missing")
+    return {"tender_id": tender_id, "scene_id": scene_id, "local_path": local_path, "status": "downloaded"}
+
+@app.post("/api/tenders/parse-pdf")
+async def parse_pdf_notice(file: UploadFile = File(...)):
+    """
+    Parses an uploaded NIT PDF notice using PyMuPDF (Sprint B4).
+    """
+    contents = await file.read()
+    parsed = parse_tender_pdf(contents)
+    return {"filename": file.filename, "parsed": parsed}
 
 @app.post("/api/tenders/{tender_id}/imagery/search", response_model=ImagerySearchResponse)
 def search_tender_imagery(tender_id: int, req: Optional[ImagerySearchRequest] = None, db: Session = Depends(get_db)):

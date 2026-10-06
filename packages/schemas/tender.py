@@ -1,7 +1,7 @@
 from datetime import datetime, date
 from enum import Enum
 from typing import List, Optional, Dict, Any
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
 
 class ProjectType(str, Enum):
     BRIDGE = "bridge"
@@ -39,6 +39,20 @@ class LocationCandidate(BaseModel):
     geometry_type: str = "POINT" # POINT, LINESTRING, POLYGON
     coordinates_geojson: Optional[Dict[str, Any]] = None
 
+    @field_validator("lat")
+    @classmethod
+    def validate_latitude(cls, v: float) -> float:
+        if not (-90.0 <= v <= 90.0):
+            raise ValueError("lat must be between -90.0 and 90.0")
+        return v
+
+    @field_validator("lon")
+    @classmethod
+    def validate_longitude(cls, v: float) -> float:
+        if not (-180.0 <= v <= 180.0):
+            raise ValueError("lon must be between -180.0 and 180.0")
+        return v
+
 class LocationResponse(LocationCandidate):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -74,6 +88,29 @@ class TenderBase(BaseModel):
     work_end: Optional[date] = None
     source_url: Optional[str] = None
     raw_document_uri: Optional[str] = None
+
+    @field_validator("tender_number")
+    @classmethod
+    def validate_tender_number(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("tender_number cannot be empty or whitespace")
+        return v.strip()
+
+    @field_validator("estimated_value")
+    @classmethod
+    def validate_estimated_value(cls, v: Optional[float]) -> Optional[float]:
+        if v is not None and v <= 0:
+            raise ValueError("estimated_value must be positive")
+        return v
+
+    @model_validator(mode="after")
+    def validate_dates_order(self):
+        if self.work_start and self.work_end and self.work_end < self.work_start:
+            raise ValueError("work_end must be on or after work_start")
+        if self.published_at and self.closing_at and self.closing_at < self.published_at:
+            raise ValueError("closing_at must be on or after published_at")
+        return self
+
 
 class TenderCreate(TenderBase):
     project_type: ProjectType = ProjectType.BRIDGE
