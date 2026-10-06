@@ -532,6 +532,13 @@
       background: var(--bg-dark);
     }
     ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
     .btn-secondary {
       background: #1e293b;
       color: #f1f5f9;
@@ -540,6 +547,7 @@
     .btn-secondary:hover {
       background: #334155;
     }
+
     .modal-backdrop {
       position: fixed;
       top: 0; left: 0; right: 0; bottom: 0;
@@ -555,7 +563,7 @@
       border: 1px solid #1e293b;
       border-radius: 12px;
       width: 90%;
-      max-width: 560px;
+      max-width: 580px;
       box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
     }
     .modal-header {
@@ -575,11 +583,16 @@
     .modal-body {
       padding: 20px;
     }
-    .map-float-btn {
+    .map-controls-container {
       position: absolute;
       top: 14px;
       left: 14px;
       z-index: 400;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .map-float-btn {
       box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.4);
       cursor: pointer;
     }
@@ -588,6 +601,36 @@
       color: #000;
       border-color: var(--accent-emerald);
       font-weight: 700;
+    }
+    .preset-chip {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #cbd5e1;
+      font-size: 0.72rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .preset-chip:hover {
+      background: #0284c7;
+      color: #fff;
+      border-color: #38bdf8;
+    }
+    .view-tab-btn {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #94a3b8;
+      font-size: 0.65rem;
+      font-weight: 600;
+      padding: 3px 7px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .view-tab-btn.active {
+      background: var(--accent-cyan);
+      color: #042f2e;
+      border-color: var(--accent-cyan);
     }
   </style>
 </head>
@@ -643,10 +686,17 @@
     <main class="center-stage">
       <div id="map-container"></div>
 
-      <button class="btn btn-secondary map-float-btn" id="btn-toggle-overlay" onclick="toggleMapSatelliteOverlay()">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="m4.93 4.93 4.24 4.24"></path><path d="m14.83 9.17 4.24-4.24"></path><path d="m14.83 14.83 4.24 4.24"></path><path d="m9.17 14.83-4.24 4.24"></path></svg>
-        Overlay Satellite Detection on Map
-      </button>
+      <div class="map-controls-container">
+        <button class="btn btn-secondary map-float-btn" id="btn-toggle-overlay" onclick="toggleMapSatelliteOverlay()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="m4.93 4.93 4.24 4.24"></path><path d="m14.83 9.17 4.24-4.24"></path><path d="m14.83 14.83 4.24 4.24"></path><path d="m9.17 14.83-4.24 4.24"></path></svg>
+          Overlay Satellite Detection on Map
+        </button>
+        <div id="overlay-opacity-wrap" style="display: none; align-items: center; gap: 8px; background: rgba(17,24,39,0.92); backdrop-filter: blur(8px); padding: 5px 10px; border-radius: 6px; border: 1px solid #334155;">
+          <span style="font-size: 0.7rem; color: #94a3b8;">Opacity:</span>
+          <input type="range" id="overlay-opacity-slider" min="0.1" max="1.0" step="0.05" value="0.88" oninput="setOverlayOpacity(this.value)" style="width: 75px; accent-color: #06b6d4; cursor: pointer;">
+          <span id="overlay-opacity-val" style="font-size: 0.7rem; font-family: 'JetBrains Mono', monospace; color: #38bdf8;">88%</span>
+        </div>
+      </div>
 
       <div class="map-overlay-card" id="map-overlay">
         <h3 style="font-size: 0.85rem; font-weight: 700; margin-bottom: 4px;" id="ov-title">Tender Location</h3>
@@ -708,15 +758,27 @@
           <div class="score-bar-bg"><div class="score-bar-fill" id="bar-persistence" style="width: 0%"></div></div>
         </div>
 
+        <!-- View Switcher Tabs -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 14px; margin-bottom: 6px;">
+          <span style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);">Satellite Evidence</span>
+          <div style="display: flex; gap: 4px;">
+            <button class="view-tab-btn active" id="tab-sat-split" onclick="switchSatelliteView('split')">Split</button>
+            <button class="view-tab-btn" id="tab-sat-before" onclick="switchSatelliteView('before')">T0 Base</button>
+            <button class="view-tab-btn" id="tab-sat-during" onclick="switchSatelliteView('during')">T1 Work</button>
+            <button class="view-tab-btn" id="tab-sat-after" onclick="switchSatelliteView('after')">T2 Post</button>
+            <button class="view-tab-btn" id="tab-sat-diff" onclick="switchSatelliteView('diff')">CV Diff</button>
+          </div>
+        </div>
+
         <!-- Real Multi-Temporal Satellite Imagery Display -->
         <div class="satellite-preview-box" id="sat-preview-box">
           <div class="preview-half" id="preview-half-before" style="background: #0f172a;">
             <img id="img-preview-before" src="" alt="Pre-construction Sentinel-2 Scene" style="width: 100%; height: 100%; object-fit: cover; display: none;">
-            <span class="preview-tag">T0 Baseline (Pre-start)</span>
+            <span class="preview-tag" id="tag-preview-left">T0 Baseline (Pre-start)</span>
           </div>
           <div class="preview-half" id="preview-half-after" style="background: #0f172a; border-left: 1px solid #334155;">
             <img id="img-preview-after" src="" alt="Post-construction Detected Change Overlay" style="width: 100%; height: 100%; object-fit: cover; display: none;">
-            <span class="preview-tag" style="background: rgba(16, 185, 129, 0.85); color: #fff;">Detected Structural Change</span>
+            <span class="preview-tag" id="tag-preview-right" style="background: rgba(16, 185, 129, 0.85); color: #fff;">Detected Structural Change</span>
           </div>
         </div>
       </div>
@@ -743,9 +805,20 @@
         <button class="modal-close" onclick="closeUploadModal()">&times;</button>
       </div>
       <div class="modal-body">
-        <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 14px; line-height: 1.4;">
+        <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 12px; line-height: 1.4;">
           TenderWatch will parse the notice using local <strong>Ollama (gemma3:4b)</strong>, resolve GPS coordinates via <strong>Nominatim</strong>, and fetch multitemporal <strong>Sentinel-2 satellite imagery</strong>.
         </p>
+
+        <!-- 1-Click Real Sample Chips -->
+        <div style="margin-bottom: 12px; background: rgba(15,23,42,0.6); padding: 8px 10px; border-radius: 6px; border: 1px solid #1e293b;">
+          <div style="font-size: 0.72rem; color: #94a3b8; margin-bottom: 6px; font-weight: 600;">⚡ Test Live Real Infrastructure Notices (1-Click Fill):</div>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <button type="button" class="preset-chip" onclick="loadSampleNotice('chenab')">🌉 Chenab Rail Bridge</button>
+            <button type="button" class="preset-chip" onclick="loadSampleNotice('bhadla')">☀️ Bhadla Solar Park</button>
+            <button type="button" class="preset-chip" onclick="loadSampleNotice('mumbai')">🛣️ Atal Setu / MTHL</button>
+          </div>
+        </div>
+
         <div style="display: flex; gap: 8px; margin-bottom: 12px;">
           <button class="btn btn-secondary active" id="tab-btn-text" onclick="switchUploadTab('text')">Paste Notice Text</button>
           <button class="btn btn-secondary" id="tab-btn-pdf" onclick="switchUploadTab('pdf')">Upload PDF Notice</button>

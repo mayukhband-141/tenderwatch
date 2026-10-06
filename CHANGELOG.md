@@ -5,6 +5,24 @@ Format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [0.4.0] - 2026-10-07
+
+### Added
+- **Interactive Multi-Temporal Satellite Evidence Viewer** (`apps/web/index.html`, `apps/web/static/app.js`):
+  - View switcher supporting `Split Compare`, `T0 Baseline (Pre-start)`, `T1 Construction Phase`, `T2 Post-Completion`, and `Computer Vision Difference Overlay`.
+  - Dynamic opacity slider (`0%` to `100%`) for the Leaflet map overlay, allowing users to cross-fade between raw satellite basemaps (Esri / OpenStreetMap / CARTO) and detected CV change masks directly over project coordinates.
+  - Smooth aerial transitions (`map.flyToBounds`) when navigating across different tenders throughout India.
+- **1-Click Live Notice Presets**:
+  - Added instant sample loaders for authentic Indian infrastructure projects:
+    - 🌉 *Chenab Rail Bridge* (Northern Railway, Reasi, J&K)
+    - ☀️ *Bhadla Solar Park Phase-IV* (RRECL, Phalodi, Rajasthan)
+    - 🛣️ *Atal Setu / Mumbai Trans Harbour Link* (MMRDA, Sewri-Nhava Sheva)
+  - Allows one-click end-to-end testing of local Ollama (`gemma3:4b`) parsing, Nominatim geocoding, and Sentinel-2 STAC retrieval.
+- **Enhanced Audit Evidence Chain Presentation**:
+  - Structured badges and distinct icons for `CLAIM` (📜), `OBSERVATION` (🛰️), and `INFERENCE` (⚖️) components, with confidence scores and change fraction metrics.
+
+---
+
 ## [0.3.0] - 2026-10-07
 
 ### Added

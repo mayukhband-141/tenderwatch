@@ -192,37 +192,106 @@ async function updateMapGeospatial(tender) {
         }
       }).addTo(map);
 
-      map.fitBounds(bufferLayer.getBounds(), { padding: [50, 50] });
+      // Smooth aerial flight across coordinates
+      map.flyToBounds(bufferLayer.getBounds(), { padding: [50, 50], duration: 1.2 });
     } else {
-      map.setView([lat, lon], 13);
+      map.flyTo([lat, lon], 13, { duration: 1.0 });
     }
   } catch (e) {
-    map.setView([lat, lon], 13);
+    map.flyTo([lat, lon], 13, { duration: 1.0 });
   }
 }
 
 // Toggle Satellite Detection Image Directly on Map
+let currentOverlayOpacity = 0.88;
+
 function toggleMapSatelliteOverlay() {
   if (!currentTender || !bufferLayer) return;
   const btn = document.getElementById('btn-toggle-overlay');
+  const opacityWrap = document.getElementById('overlay-opacity-wrap');
 
   if (satelliteOverlayLayer) {
     map.removeLayer(satelliteOverlayLayer);
     satelliteOverlayLayer = null;
     btn.classList.remove('active');
     btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="m4.93 4.93 4.24 4.24"></path><path d="m14.83 9.17 4.24-4.24"></path><path d="m14.83 14.83 4.24 4.24"></path><path d="m9.17 14.83-4.24 4.24"></path></svg> Overlay Satellite Detection on Map`;
+    if (opacityWrap) opacityWrap.style.display = 'none';
     return;
   }
 
   const bounds = bufferLayer.getBounds();
   const overlayUrl = `/api/tenders/${currentTender.id}/imagery/render/diff_overlay?t=${Date.now()}`;
   satelliteOverlayLayer = L.imageOverlay(overlayUrl, bounds, {
-    opacity: 0.88,
+    opacity: currentOverlayOpacity,
     interactive: true
   }).addTo(map);
 
   btn.classList.add('active');
   btn.innerHTML = `✓ Satellite Detection Active on Map (Click to Hide)`;
+  if (opacityWrap) opacityWrap.style.display = 'flex';
+}
+
+function setOverlayOpacity(val) {
+  currentOverlayOpacity = parseFloat(val);
+  const valLabel = document.getElementById('overlay-opacity-val');
+  if (valLabel) valLabel.textContent = `${Math.round(currentOverlayOpacity * 100)}%`;
+  if (satelliteOverlayLayer) {
+    satelliteOverlayLayer.setOpacity(currentOverlayOpacity);
+  }
+}
+
+// Satellite Preview Mode Switcher (Split, T0, T1, T2, CV Diff)
+function switchSatelliteView(mode) {
+  if (!currentTender) return;
+  const id = currentTender.id;
+  const leftHalf = document.getElementById('preview-half-before');
+  const rightHalf = document.getElementById('preview-half-after');
+  const imgLeft = document.getElementById('img-preview-before');
+  const imgRight = document.getElementById('img-preview-after');
+  const tagLeft = document.getElementById('tag-preview-left');
+  const tagRight = document.getElementById('tag-preview-right');
+
+  // Update button tabs
+  ['split', 'before', 'during', 'after', 'diff'].forEach(m => {
+    const btn = document.getElementById(`tab-sat-${m}`);
+    if (btn) btn.classList.toggle('active', m === mode);
+  });
+
+  if (mode === 'split') {
+    leftHalf.style.display = 'flex';
+    rightHalf.style.display = 'flex';
+    leftHalf.style.flex = '1';
+    rightHalf.style.flex = '1';
+    imgLeft.src = `/api/tenders/${id}/imagery/render/before?t=${Date.now()}`;
+    imgRight.src = `/api/tenders/${id}/imagery/render/diff_overlay?t=${Date.now()}`;
+    tagLeft.textContent = 'T0 Baseline (Pre-start)';
+    tagRight.textContent = 'Detected Structural Change';
+  } else if (mode === 'before') {
+    leftHalf.style.display = 'flex';
+    rightHalf.style.display = 'none';
+    leftHalf.style.flex = '1';
+    imgLeft.src = `/api/tenders/${id}/imagery/render/before?t=${Date.now()}`;
+    tagLeft.textContent = 'T0 Baseline (Pre-Award Satellite Scene)';
+  } else if (mode === 'during') {
+    leftHalf.style.display = 'flex';
+    rightHalf.style.display = 'none';
+    leftHalf.style.flex = '1';
+    imgLeft.src = `/api/tenders/${id}/imagery/render/during?t=${Date.now()}`;
+    tagLeft.textContent = 'T1 Mid-Construction Satellite Scene';
+  } else if (mode === 'after') {
+    leftHalf.style.display = 'flex';
+    rightHalf.style.display = 'none';
+    leftHalf.style.flex = '1';
+    imgLeft.src = `/api/tenders/${id}/imagery/render/after?t=${Date.now()}`;
+    tagLeft.textContent = 'T2 Post-Completion Satellite Scene';
+  } else if (mode === 'diff') {
+    leftHalf.style.display = 'none';
+    rightHalf.style.display = 'flex';
+    rightHalf.style.flex = '1';
+    rightHalf.style.borderLeft = 'none';
+    imgRight.src = `/api/tenders/${id}/imagery/render/diff_overlay?t=${Date.now()}`;
+    tagRight.textContent = 'Computer Vision Difference Overlay (Amber Bounding Boxes)';
+  }
 }
 
 // Trigger Verification
@@ -291,9 +360,14 @@ function displayVerificationResult(run) {
   (run.evidence || []).forEach(ev => {
     const card = document.createElement('div');
     card.className = 'audit-card';
+    
+    let typeIcon = '🛰️';
+    if (ev.type === 'CLAIM') typeIcon = '📜';
+    else if (ev.type === 'INFERENCE') typeIcon = '⚖️';
+
     card.innerHTML = `
       <div class="audit-header">
-        <span class="type-badge type-${ev.type}">${ev.type}</span>
+        <span class="type-badge type-${ev.type}">${typeIcon} ${ev.type}</span>
         <strong style="color: #f8fafc;">${ev.title}</strong>
       </div>
       <div class="audit-desc">${ev.description}</div>
@@ -326,6 +400,44 @@ function switchUploadTab(tab) {
   document.getElementById('tab-btn-pdf').classList.toggle('active', tab === 'pdf');
   document.getElementById('tab-content-text').style.display = tab === 'text' ? 'block' : 'none';
   document.getElementById('tab-content-pdf').style.display = tab === 'pdf' ? 'block' : 'none';
+}
+
+// 1-Click Sample Notices for instant testing
+const sampleNotices = {
+  chenab: `NORTHERN RAILWAY NOTICE INVITING TENDER
+NIT No: NR-USBRL-BR-07-2018
+Name of Work: Construction of Mega Steel Arch Bridge over River Chenab between Bakkal and Kauri, Reasi District, Jammu and Kashmir.
+Estimated Value: Rs. 1486,00,00,000 (INR 1486 Cr)
+Start of Work: 2017-03-01
+Target Completion Date: 2022-08-30
+Department: Northern Railway (USBRL Project)
+Location: Reasi, Jammu and Kashmir, India`,
+
+  bhadla: `RAJASTHAN RENEWABLE ENERGY CORPORATION LIMITED (RRECL)
+NIT No: RRECL-SP-BHADLA-PH4-2019
+Name of Work: Engineering, Procurement and Construction (EPC) of 500 MW Solar Photovoltaic Grid-Connected Park at Bhadla Phase-IV, Phalodi, Jodhpur, Rajasthan.
+Estimated Cost: Rs. 2175,00,00,000 (INR 2175 Crores)
+Scheduled Start Date: 2019-01-15
+Scheduled Commissioning Date: 2021-08-31
+Department: Rajasthan Renewable Energy Corporation
+Location: Bhadla, Phalodi, Rajasthan, India`,
+
+  mumbai: `MUMBAI METROPOLITAN REGION DEVELOPMENT AUTHORITY (MMRDA)
+NIT No: MMRDA-MTHL-PKG-01-2018
+Name of Work: Construction of Mumbai Trans Harbour Link (MTHL / Atal Setu) 6-lane sea bridge from Sewri in Mumbai to Chirle in Navi Mumbai across Thane Creek.
+Estimated Cost: Rs. 17843,00,00,000 (INR 17843 Cr)
+Commencement of Work: 2018-04-01
+Completion Date: 2024-01-12
+Department: Mumbai Metropolitan Region Development Authority
+Location: Sewri, Mumbai, Maharashtra, India`
+};
+
+function loadSampleNotice(key) {
+  switchUploadTab('text');
+  const txtArea = document.getElementById('input-tender-text');
+  if (txtArea && sampleNotices[key]) {
+    txtArea.value = sampleNotices[key];
+  }
 }
 
 async function submitTenderNotice() {
