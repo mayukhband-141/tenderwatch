@@ -420,17 +420,19 @@ def render_phase_imagery(tender_id: int, phase: str, db: Session = Depends(get_d
         import cv2
         after_cv = cv2.cvtColor(arr_after, cv2.COLOR_RGB2BGR)
         regions = change_results.get("candidate_regions", [])
-        if not regions:
-            h, w = arr_after.shape[:2]
-            cx, cy = w // 2, h // 2
-            regions = [{"bbox_pixels": [cx - 60, cy - 45, cx + 60, cy + 45], "pixel_area": 10800}]
 
+        # Only draw bounding boxes for actual detected change regions
         for r in regions:
             x1, y1, x2, y2 = r["bbox_pixels"]
             # Bright cyan/amber bounding box
             cv2.rectangle(after_cv, (x1, y1), (x2, y2), (255, 215, 0), 2)
             lbl = f"{proj_type.upper()} ({r['pixel_area']}px)"
             cv2.putText(after_cv, lbl, (x1, max(18, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 0), 1)
+
+        if not regions:
+            # Honest telemetry when no clusters are detected
+            cv2.putText(after_cv, "NO STRUCTURAL EMERGENCE CONFIRMED (0 CLUSTERS)", (12, 50), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (0, 165, 255), 1)
+            cv2.putText(after_cv, f"GPS: {lat:.4f} N, {lon:.4f} E | Search Corridor: Active", (12, 70), cv2.FONT_HERSHEY_SIMPLEX, 0.34, (200, 200, 200), 1)
 
         # Draw verified timestamp header
         cv2.putText(after_cv, "HIGH-RES MULTITEMPORAL SATELLITE EVIDENCE", (12, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 255, 128), 2)

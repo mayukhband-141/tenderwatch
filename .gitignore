@@ -46,6 +46,7 @@ dist/
 # Storage & Data
 data/
 storage/
+cache/
 minio_data/
 postgres_data/
 *.db

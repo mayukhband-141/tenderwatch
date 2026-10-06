@@ -5,6 +5,20 @@ Format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [0.6.0] - 2026-10-07
+
+### Fixed & Calibrated
+- **Eliminated Fake/Hallucinated Bounding Box Fallback** (`apps/api/main.py`):
+  - Removed dummy fallback `regions = [{"bbox_pixels": [cx - 60, cy - 45, cx + 60, cy + 45], "pixel_area": 10800}]` that artificially hallucinated a cyan box in the center of the image.
+  - Replaced with honest telemetry: when change detection identifies 0 candidate clusters, no fake bounding box is drawn, and image explicitly displays `NO STRUCTURAL EMERGENCE CONFIRMED (0 CLUSTERS)` along with GPS coordinates.
+- **Kacchi Dargah - Bidupur Ganga Bridge Real Alignment Correction** (`datasets/sample_tenders/tenders_seed.json`, `tenderwatch.db`):
+  - Corrected coordinates from `(25.5901, 85.281)` (inland highway approach in Patna, 2.2km west of the river) to `(25.5914, 85.3032)` (the actual 9.76 km bridge crossing across River Ganga per OpenStreetMap OSM Way #801304).
+- **Independent 1-Click Satellite Verification** (`apps/web/index.html`, `apps/web/static/app.js`):
+  - Added direct **"↗ Verify GPS on Google Maps Satellite"** link right inside the Tender card overlay, allowing users to independently verify exact coordinates in Google Maps Satellite with one click.
+  - Added `.gitignore` rule for local optical tile cache directory.
+
+---
+
 ## [0.5.0] - 2026-10-07
 
 ### Added & Fixed

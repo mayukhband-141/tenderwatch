@@ -123,8 +123,19 @@ async function selectTender(id) {
 
   // Overlay metadata
   document.getElementById('ov-title').textContent = currentTender.title;
-  const locText = currentTender.locations?.[0]?.location_text || 'GPS Coordinates';
+  const loc = currentTender.locations?.[0];
+  const locText = loc?.location_text || 'GPS Coordinates';
   document.getElementById('ov-desc').textContent = `${currentTender.department || 'Govt Authority'} • Location: ${locText}`;
+
+  // Independent verification link
+  const gmapsLink = document.getElementById('ov-gmaps-link');
+  if (gmapsLink && loc) {
+    gmapsLink.href = `https://www.google.com/maps/@${loc.lat},${loc.lon},16z/data=!3m1!1e3`;
+    gmapsLink.innerHTML = `↗ Verify GPS (${loc.lat.toFixed(4)}°N, ${loc.lon.toFixed(4)}°E) in Google Maps Satellite`;
+    gmapsLink.style.display = 'inline-flex';
+  } else if (gmapsLink) {
+    gmapsLink.style.display = 'none';
+  }
 
   // Timeline
   document.getElementById('time-before').textContent = currentTender.published_at || 'Pre-Award';
