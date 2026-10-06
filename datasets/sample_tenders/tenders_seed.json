@@ -1,0 +1,152 @@
+[
+  {
+    "tender_number": "NHAI/HQ/EC/PATNA-GANGA/2021/01",
+    "title": "Construction of 6-Lane Cable-Stayed Bridge across River Ganga connecting Kacchi Dargah to Bidupur (NH-19 Spur)",
+    "description": "Engineering, Procurement, and Construction (EPC) contract for 9.76 km long six-lane cable-stayed bridge over river Ganga including viaducts and approach corridors connecting Patna and Vaishali districts.",
+    "department": "National Highways Authority of India (NHAI)",
+    "organization": "Ministry of Road Transport and Highways (MoRTH)",
+    "estimated_value": 49880000000.0,
+    "currency": "INR",
+    "published_at": "2020-11-15",
+    "closing_at": "2021-01-15",
+    "work_start": "2021-02-01",
+    "work_end": "2024-06-30",
+    "source_url": "https://eprocure.gov.in/eprocure/app?component=%24DirectLink&page=FrontEndTendersByOrganisation&service=direct&sp=Snhai202101",
+    "project_type": "bridge",
+    "project_attributes": {
+      "expected_length_meters": 9760.0,
+      "structure_type": "cable_stayed",
+      "water_crossing": "River Ganga"
+    },
+    "candidate_locations": [
+      {
+        "lat": 25.5901,
+        "lon": 85.281,
+        "confidence": 0.94,
+        "source": "gps",
+        "location_text": "Kacchi Dargah to Bidupur, Patna / Vaishali, Bihar",
+        "resolution_method": "Chainage alignment and landmark coordinate resolution"
+      }
+    ]
+  },
+  {
+    "tender_number": "NHAI/VME/PKG-IX/2021/04",
+    "title": "Construction of 8-Lane Vadodara-Mumbai Expressway Section from KM 372.00 to KM 396.00 (Package IX)",
+    "description": "Greenfield 8-lane divided carriageway expressway package under Bharatmala Pariyojana including vehicular underpasses, flyovers and major culverts.",
+    "department": "National Highways Authority of India (NHAI)",
+    "organization": "Ministry of Road Transport and Highways",
+    "estimated_value": 16500000000.0,
+    "currency": "INR",
+    "published_at": "2021-02-10",
+    "closing_at": "2021-04-20",
+    "work_start": "2021-06-01",
+    "work_end": "2023-12-31",
+    "source_url": "https://eprocure.gov.in/eprocure/app?page=FrontEndTendersByOrganisation&service=direct&sp=Snhai2021vme",
+    "project_type": "highway",
+    "project_attributes": {
+      "expected_length_meters": 24000.0,
+      "lane_count": 8,
+      "pavement_type": "rigid_concrete"
+    },
+    "candidate_locations": [
+      {
+        "lat": 20.354,
+        "lon": 72.932,
+        "confidence": 0.91,
+        "source": "chainage",
+        "location_text": "Valsad / Palghar corridor, KM 372.00 to 396.00",
+        "resolution_method": "Chainage mapping on Bharatmala Alignment"
+      }
+    ]
+  },
+  {
+    "tender_number": "HITES/IDS/AIIMS-JAMMU/2019/33",
+    "title": "Establishment of All India Institute of Medical Sciences (AIIMS) Vijaypur Complex, Samba, Jammu",
+    "description": "Construction of 750-bed hospital complex, medical college, administrative buildings, hostels, residential quarters and specialized diagnostics wing at Vijaypur.",
+    "department": "Pradhan Mantri Swasthya Suraksha Yojana (PMSSY)",
+    "organization": "Ministry of Health and Family Welfare",
+    "estimated_value": 16610000000.0,
+    "currency": "INR",
+    "published_at": "2019-10-01",
+    "closing_at": "2019-12-15",
+    "work_start": "2020-03-01",
+    "work_end": "2023-09-30",
+    "source_url": "https://eprocure.gov.in/eprocure/app?page=FrontEndTendersByOrganisation&service=direct&sp=Saiimsjammu",
+    "project_type": "building",
+    "project_attributes": {
+      "expected_area_sqm": 225000.0,
+      "bed_capacity": 750,
+      "buildings_count": 18
+    },
+    "candidate_locations": [
+      {
+        "lat": 32.5658,
+        "lon": 75.021,
+        "confidence": 0.95,
+        "source": "gazetteer",
+        "location_text": "Vijaypur, Samba District, Jammu & Kashmir",
+        "resolution_method": "Administrative village boundary & site masterplan"
+      }
+    ]
+  },
+  {
+    "tender_number": "RRECL/SOLAR/BHADLA-IV/2018/12",
+    "title": "Development of 500 MW Bhadla Solar Park Phase-IV Ultra Mega Renewable Energy Project",
+    "description": "EPC contract for civil levelling, mounting structures, grid pooling substations, inverter stations and high voltage transmission lines at Bhadla Solar Park.",
+    "department": "Rajasthan Renewable Energy Corporation Limited",
+    "organization": "Government of Rajasthan / MNRE",
+    "estimated_value": 22000000000.0,
+    "currency": "INR",
+    "published_at": "2018-08-15",
+    "closing_at": "2018-11-30",
+    "work_start": "2019-01-15",
+    "work_end": "2021-08-31",
+    "source_url": "https://eproc.rajasthan.gov.in/nicgep/app?page=FrontEndTendersByOrganisation&service=direct&sp=Sbhadla4",
+    "project_type": "solar_farm",
+    "project_attributes": {
+      "capacity_mw": 500,
+      "expected_area_sqm": 10000000.0,
+      "panel_technology": "crystalline_silicon"
+    },
+    "candidate_locations": [
+      {
+        "lat": 27.5385,
+        "lon": 71.916,
+        "confidence": 0.96,
+        "source": "gps",
+        "location_text": "Bhadla Village, Phalodi Tehsil, Jodhpur / Phalodi, Rajasthan",
+        "resolution_method": "Cadastral solar park boundary coordinates"
+      }
+    ]
+  },
+  {
+    "tender_number": "I&CAD/KLIS/MEDIGADDA/2016/09",
+    "title": "Construction of Lakshmi (Medigadda) Barrage across Godavari River under Kaleshwaram Lift Irrigation Scheme",
+    "description": "Construction of 1.63 km long concrete barrage with 85 radial gates, guide bunds, diaphragm wall and forebay across River Godavari at Medigadda.",
+    "department": "Irrigation and Command Area Development Department",
+    "organization": "Government of Telangana",
+    "estimated_value": 32500000000.0,
+    "currency": "INR",
+    "published_at": "2016-12-05",
+    "closing_at": "2017-02-28",
+    "work_start": "2017-04-01",
+    "work_end": "2019-06-30",
+    "source_url": "https://tender.telangana.gov.in/eprocure/app?page=FrontEndTendersByOrganisation&service=direct&sp=Smedigadda",
+    "project_type": "dam",
+    "project_attributes": {
+      "expected_length_meters": 1630.0,
+      "storage_tmc": 16.17,
+      "structure_type": "concrete_barrage_with_gates"
+    },
+    "candidate_locations": [
+      {
+        "lat": 18.7092,
+        "lon": 80.0084,
+        "confidence": 0.93,
+        "source": "gps",
+        "location_text": "Medigadda, Jayashankar Bhupalpally, Telangana",
+        "resolution_method": "River confluence GPS coordinates from CWC clearance"
+      }
+    ]
+  }
+]
