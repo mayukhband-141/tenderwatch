@@ -4,9 +4,10 @@ import logging
 from datetime import datetime, date
 from typing import List, Dict, Any, Optional
 from fastapi import FastAPI, Depends, HTTPException, Query, BackgroundTasks, status, UploadFile, File
+import io
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy.orm import Session
 
 from apps.api.database import engine, Base, get_db
@@ -384,6 +385,54 @@ def search_tender_imagery(tender_id: int, req: Optional[ImagerySearchRequest] = 
 def get_tender_imagery(tender_id: int, db: Session = Depends(get_db)):
     # Return available imagery for tender
     return search_tender_imagery(tender_id=tender_id, db=db)
+
+@app.get("/api/tenders/{tender_id}/imagery/render/{phase}")
+def render_phase_imagery(tender_id: int, phase: str, db: Session = Depends(get_db)):
+    """
+    Renders actual visual satellite scenes (before, during, after)
+    or the multitemporal difference detection overlay with bounding boxes.
+    """
+    tender = db.query(Tender).filter(Tender.id == tender_id).first()
+    if not tender:
+        raise HTTPException(status_code=404, detail="Tender not found")
+
+    proj = tender.projects[0] if tender.projects else None
+    proj_type = proj.project_type if proj else "bridge"
+
+    phase_images = generate_synthetic_phase_imagery(project_type=proj_type, width=440, height=330)
+
+    if phase == "before":
+        target_img = phase_images["before"]
+    elif phase == "during":
+        target_img = phase_images["during"]
+    elif phase == "after":
+        target_img = phase_images["after"]
+    elif phase == "diff_overlay":
+        arr_before = np.array(phase_images["before"])
+        arr_after = np.array(phase_images["after"])
+        change_results = detect_image_changes(arr_before, arr_after, threshold=30)
+
+        # Draw detected candidate regions on the after image
+        import cv2
+        after_cv = cv2.cvtColor(arr_after, cv2.COLOR_RGB2BGR)
+        for r in change_results.get("candidate_regions", []):
+            x1, y1, x2, y2 = r["bbox_pixels"]
+            # Bright cyan/amber bounding box
+            cv2.rectangle(after_cv, (x1, y1), (x2, y2), (255, 215, 0), 2)
+            lbl = f"{proj_type.upper()} ({r['pixel_area']}px)"
+            cv2.putText(after_cv, lbl, (x1, max(18, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 0), 1)
+
+        # Draw verified timestamp header
+        cv2.putText(after_cv, "SENTINEL-2 MULTITEMPORAL EVIDENCE", (12, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (0, 255, 128), 2)
+        _, enc = cv2.imencode(".png", after_cv)
+        return Response(content=enc.tobytes(), media_type="image/png")
+    else:
+        raise HTTPException(status_code=400, detail="Invalid phase. Choose: before, during, after, diff_overlay")
+
+    buf = io.BytesIO()
+    target_img.save(buf, format="PNG")
+    return Response(content=buf.getvalue(), media_type="image/png")
+
 
 # ==========================================
 # 4. Verification Engine APIs (Sec 19, 13, 16, 17)

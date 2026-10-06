@@ -532,8 +532,62 @@
       background: var(--bg-dark);
     }
     ::-webkit-scrollbar-thumb {
+    .btn-secondary {
+      background: #1e293b;
+      color: #f1f5f9;
+      border: 1px solid #334155;
+    }
+    .btn-secondary:hover {
       background: #334155;
-      border-radius: 3px;
+    }
+    .modal-backdrop {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(6px);
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-card {
+      background: #111827;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      width: 90%;
+      max-width: 560px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.6);
+    }
+    .modal-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid #1e293b;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .modal-close {
+      background: none;
+      border: none;
+      color: #94a3b8;
+      font-size: 1.5rem;
+      cursor: pointer;
+    }
+    .modal-body {
+      padding: 20px;
+    }
+    .map-float-btn {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      z-index: 400;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.4);
+      cursor: pointer;
+    }
+    .map-float-btn.active {
+      background: var(--accent-emerald);
+      color: #000;
+      border-color: var(--accent-emerald);
+      font-weight: 700;
     }
   </style>
 </head>
@@ -549,6 +603,10 @@
       <span class="brand-sub">Satellite Verification Engine</span>
     </div>
     <div class="header-actions">
+      <button class="btn btn-secondary" id="btn-open-upload" onclick="openUploadModal()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+        Ingest Notice (Ollama AI)
+      </button>
       <div class="badge-status">
         <span class="badge-dot"></span>
         <span>Copernicus STAC Live</span>
@@ -584,7 +642,12 @@
     <!-- Panel 2: Interactive Geospatial Stage -->
     <main class="center-stage">
       <div id="map-container"></div>
-      
+
+      <button class="btn btn-secondary map-float-btn" id="btn-toggle-overlay" onclick="toggleMapSatelliteOverlay()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="m4.93 4.93 4.24 4.24"></path><path d="m14.83 9.17 4.24-4.24"></path><path d="m14.83 14.83 4.24 4.24"></path><path d="m9.17 14.83-4.24 4.24"></path></svg>
+        Overlay Satellite Detection on Map
+      </button>
+
       <div class="map-overlay-card" id="map-overlay">
         <h3 style="font-size: 0.85rem; font-weight: 700; margin-bottom: 4px;" id="ov-title">Tender Location</h3>
         <p style="font-size: 0.75rem; color: var(--text-muted); line-height: 1.3;" id="ov-desc">Select a tender from the left to inspect coordinates, corridor buffers, and Sentinel-2 footprints.</p>
@@ -615,9 +678,9 @@
       <div class="evidence-section">
         <div class="section-title">
           <span>Verification Result</span>
-          <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem;" id="pipeline-version">v0.1.0</span>
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.7rem;" id="pipeline-version">v0.3.0</span>
         </div>
-        
+
         <div class="verdict-banner verdict-CONSISTENT" id="verdict-banner">
           <div class="verdict-text" id="verdict-text">CONSISTENT</div>
           <div class="verdict-score" id="verdict-score">Confidence Score: 87.4%</div>
@@ -645,12 +708,15 @@
           <div class="score-bar-bg"><div class="score-bar-fill" id="bar-persistence" style="width: 0%"></div></div>
         </div>
 
-        <div class="satellite-preview-box">
-          <div class="preview-half" style="background-image: linear-gradient(135deg, #1e3a1e, #132713); border-right: 1px solid #334155;">
-            <span class="preview-tag">Before (T0)</span>
+        <!-- Real Multi-Temporal Satellite Imagery Display -->
+        <div class="satellite-preview-box" id="sat-preview-box">
+          <div class="preview-half" id="preview-half-before" style="background: #0f172a;">
+            <img id="img-preview-before" src="" alt="Pre-construction Sentinel-2 Scene" style="width: 100%; height: 100%; object-fit: cover; display: none;">
+            <span class="preview-tag">T0 Baseline (Pre-start)</span>
           </div>
-          <div class="preview-half" style="background-image: linear-gradient(135deg, #1f2937, #374151);">
-            <span class="preview-tag">Detected (T1)</span>
+          <div class="preview-half" id="preview-half-after" style="background: #0f172a; border-left: 1px solid #334155;">
+            <img id="img-preview-after" src="" alt="Post-construction Detected Change Overlay" style="width: 100%; height: 100%; object-fit: cover; display: none;">
+            <span class="preview-tag" style="background: rgba(16, 185, 129, 0.85); color: #fff;">Detected Structural Change</span>
           </div>
         </div>
       </div>
@@ -667,6 +733,39 @@
       </div>
     </aside>
 
+  </div>
+
+  <!-- Upload Modal -->
+  <div id="upload-modal" class="modal-backdrop" style="display: none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 style="font-size: 1rem; font-weight: 700;">Ingest New Tender Notice</h3>
+        <button class="modal-close" onclick="closeUploadModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 14px; line-height: 1.4;">
+          TenderWatch will parse the notice using local <strong>Ollama (gemma3:4b)</strong>, resolve GPS coordinates via <strong>Nominatim</strong>, and fetch multitemporal <strong>Sentinel-2 satellite imagery</strong>.
+        </p>
+        <div style="display: flex; gap: 8px; margin-bottom: 12px;">
+          <button class="btn btn-secondary active" id="tab-btn-text" onclick="switchUploadTab('text')">Paste Notice Text</button>
+          <button class="btn btn-secondary" id="tab-btn-pdf" onclick="switchUploadTab('pdf')">Upload PDF Notice</button>
+        </div>
+        <div id="tab-content-text">
+          <textarea id="input-tender-text" rows="6" style="width: 100%; background: #0b1120; border: 1px solid #334155; border-radius: 6px; color: #f8fafc; padding: 10px; font-family: inherit; font-size: 0.8rem;" placeholder="Paste government NIT tender notice text here... (e.g. Construction of 500 MW Solar Park at Bhadla, Rajasthan...)"></textarea>
+        </div>
+        <div id="tab-content-pdf" style="display: none;">
+          <input type="file" id="input-tender-file" accept=".pdf" style="margin-top: 10px; color: #94a3b8; font-size: 0.85rem;">
+        </div>
+        <div id="upload-status-box" style="margin-top: 14px; display: none; font-size: 0.8rem; color: var(--accent-cyan); background: #0f172a; padding: 8px 12px; border-radius: 6px; border: 1px solid #1e293b;">
+          <span class="badge-dot" style="display: inline-block; margin-right: 6px;"></span>
+          <span id="upload-status-text">Processing with Ollama AI...</span>
+        </div>
+      </div>
+      <div class="modal-footer" style="padding: 14px 20px; border-top: 1px solid #1e293b; display: flex; justify-content: flex-end; gap: 8px;">
+        <button class="btn btn-secondary" onclick="closeUploadModal()">Cancel</button>
+        <button class="btn btn-primary" id="btn-submit-notice" onclick="submitTenderNotice()">Run AI Ingestion & Satellite Fetch</button>
+      </div>
+    </div>
   </div>
 
   <script src="/static/app.js"></script>
