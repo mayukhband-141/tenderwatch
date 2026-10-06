@@ -1,4 +1,13 @@
 """TenderWatch Document Crawler and PDF Parser Package"""
 from .pdf_parser import extract_text_from_pdf, parse_tender_pdf
+from .ollama_extractor import extract_tender_with_ollama
+from .flow_coordinator import process_tender_and_fetch_satellite_data
 
-__all__ = ["extract_text_from_pdf", "parse_tender_pdf"]
+__all__ = [
+    "extract_text_from_pdf",
+    "parse_tender_pdf",
+    "extract_tender_with_ollama",
+    "process_tender_and_fetch_satellite_data"
+]
+
+

@@ -21,7 +21,7 @@ from packages.schemas.tender import (
 from packages.geo.search_area import calculate_search_geometry
 from packages.geo.stac_client import SatelliteSTACClient, download_scene_preview
 from packages.geo.geocoder import geocode_location_text
-from packages.crawler.pdf_parser import parse_tender_pdf
+from packages.crawler import parse_tender_pdf, process_tender_and_fetch_satellite_data
 from packages.cv.change_detection import detect_image_changes, generate_synthetic_phase_imagery
 from packages.cv.scoring import calculate_verification_scores, generate_evidence_chain
 import numpy as np
@@ -289,6 +289,38 @@ async def parse_pdf_notice(file: UploadFile = File(...)):
     contents = await file.read()
     parsed = parse_tender_pdf(contents)
     return {"filename": file.filename, "parsed": parsed}
+
+@app.post("/api/pipeline/ingest-pdf")
+async def pipeline_ingest_pdf(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db)
+):
+    """
+    Complete end-to-end flow:
+    1. Upload NIT PDF notice
+    2. Extract text (PyMuPDF)
+    3. LLM entity extraction via Ollama (gemma3:4b)
+    4. Geocode location string via Nominatim -> (lat, lon)
+    5. Calculate project-specific buffer radius & bounding box
+    6. Fetch multi-temporal Sentinel-2 satellite data across before/during/after phases
+    7. Persist to database & return full dossier
+    """
+    contents = await file.read()
+    result = process_tender_and_fetch_satellite_data(contents, db=db, filename=file.filename)
+    return result
+
+@app.post("/api/pipeline/ingest-text")
+def pipeline_ingest_text(
+    tender_text: str,
+    db: Session = Depends(get_db)
+):
+    """
+    Complete flow for raw tender notice text:
+    Runs Ollama extraction -> Nominatim Geocoding -> STAC Satellite Retrieval -> DB persistence.
+    """
+    result = process_tender_and_fetch_satellite_data(tender_text, db=db, filename="text_submission.txt")
+    return result
+
 
 @app.post("/api/tenders/{tender_id}/imagery/search", response_model=ImagerySearchResponse)
 def search_tender_imagery(tender_id: int, req: Optional[ImagerySearchRequest] = None, db: Session = Depends(get_db)):

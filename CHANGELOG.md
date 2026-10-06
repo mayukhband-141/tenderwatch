@@ -5,6 +5,29 @@ Format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [0.3.0] - 2026-10-07
+
+### Added
+- **Local Ollama LLM Extraction Engine** (`packages/crawler/ollama_extractor.py`):
+  - Added `extract_tender_with_ollama()` targeting local Ollama instances (`http://127.0.0.1:11434`, model: `gemma3:4b`).
+  - Strict JSON schema extraction prompt recovering `tender_number`, `project_type`, `location_text`, `work_start`, `work_end`, and `estimated_value`.
+  - Built-in heuristic regex fallback ensuring pipeline availability even if Ollama is temporarily stopped.
+- **Automated Ingestion-to-Satellite Flow Coordinator** (`packages/crawler/flow_coordinator.py`):
+  - Added `process_tender_and_fetch_satellite_data()` implementing the end-to-end user workflow:
+    1. Text extraction from raw text or NIT PDF notices via PyMuPDF.
+    2. Local LLM extraction via Ollama (`gemma3:4b`).
+    3. High-accuracy geocoding of the extracted `location_text` via OpenStreetMap Nominatim.
+    4. Project-type adaptive geospatial buffering (`bridge`, `highway`, `solar_farm`, etc.).
+    5. Automatic querying of Copernicus Sentinel-2 STAC imagery for that exact coordinate at that exact timeline across Before, During, and After construction phases.
+    6. Automatic persistence of Tender, Location, Project, and Imagery entities in the database.
+- **Pipeline Ingestion Endpoints** (`apps/api/main.py`):
+  - Added `POST /api/pipeline/ingest-pdf` accepting direct NIT PDF uploads.
+  - Added `POST /api/pipeline/ingest-text` accepting raw tender notice text.
+- **Pipeline Integration Tests** (`tests/test_ollama_pipeline_flow.py`):
+  - Added 3 live integration tests verifying Ollama JSON extraction, the end-to-end flow coordinator, and the API endpoints.
+
+---
+
 ## [0.2.0] - 2026-10-06
 
 ### Added
