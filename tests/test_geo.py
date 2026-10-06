@@ -38,3 +38,13 @@ def test_polygon_geometry_mapping():
     geom = calculate_search_geometry(lat=12.97, lon=77.59, project_type="solar_farm")
     assert geom["geometry_geojson"]["type"] == "Polygon"
     assert len(geom["geometry_geojson"]["coordinates"][0]) > 10
+
+def test_spatial_geometry_column():
+    from apps.api.models import SpatialGeometry
+    from sqlalchemy.dialects import postgresql, sqlite
+    col = SpatialGeometry()
+    pg_impl = col.load_dialect_impl(postgresql.dialect())
+    sq_impl = col.load_dialect_impl(sqlite.dialect())
+    assert "GEOMETRY" in str(type(pg_impl)).upper() or "GEOMETRY" in str(pg_impl).upper()
+    assert "JSON" in str(type(sq_impl)).upper() or "JSON" in str(sq_impl).upper()
+

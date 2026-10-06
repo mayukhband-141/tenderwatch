@@ -2,8 +2,24 @@ from datetime import datetime
 from sqlalchemy import (
     Column, Integer, String, Float, Text, Date, DateTime, ForeignKey, JSON
 )
+from sqlalchemy.types import TypeDecorator
 from sqlalchemy.orm import relationship
+from geoalchemy2 import Geometry
 from apps.api.database import Base
+
+class SpatialGeometry(TypeDecorator):
+    """
+    Polymorphic spatial geometry column:
+    Maps to PostGIS Geometry('GEOMETRY', srid=4326) on PostgreSQL/PostGIS,
+    and falls back to JSON on SQLite for fast offline/unit testing.
+    """
+    impl = JSON
+    cache_ok = True
+
+    def load_dialect_impl(self, dialect):
+        if dialect.name == "postgresql":
+            return dialect.type_descriptor(Geometry("GEOMETRY", srid=4326))
+        return dialect.type_descriptor(JSON)
 
 class Tender(Base):
     __tablename__ = "tenders"
@@ -53,6 +69,7 @@ class Location(Base):
     lon = Column(Float, nullable=False)
     geometry_type = Column(String(50), default="POINT") # POINT, LINESTRING, POLYGON
     coordinates_geojson = Column(JSON, nullable=True)
+    geom = Column(SpatialGeometry, nullable=True)
     location_text = Column(String(500), nullable=True)
     source = Column(String(100), default="geocoder") # gps, text_ner, gazetteer
     confidence = Column(Float, default=0.8)
@@ -99,6 +116,7 @@ class Observation(Base):
     imagery_id = Column(Integer, ForeignKey("imagery.id"), nullable=True)
     object_type = Column(String(100), nullable=False)
     geom_geojson = Column(JSON, nullable=True)
+    geom = Column(SpatialGeometry, nullable=True)
     area = Column(Float, nullable=True)
     length = Column(Float, nullable=True)
     confidence = Column(Float, default=0.0)
