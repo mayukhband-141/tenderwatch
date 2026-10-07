@@ -824,3 +824,106 @@ def seed_benchmark_tenders(db: Session = Depends(get_db)):
         seeded.append(res.tender_number)
 
     return {"message": f"Successfully processed {len(seeded)} benchmark tenders", "seeded_tenders": seeded}
+
+
+# ==========================================
+# 6. Firecrawl Scraping & Webhook Endpoints
+# ==========================================
+
+from packages.crawler.firecrawl_client import FirecrawlClient, continuous_crawler
+
+@app.post("/api/webhooks/firecrawl")
+async def firecrawl_webhook(payload: Dict[str, Any], db: Session = Depends(get_db)):
+    """
+    Webhook listener for Firecrawl crawl / scrape events.
+    Parses crawled tender markdown, extracts metadata, geocodes, and ingests.
+    """
+    logger.info("Received Firecrawl webhook event: %s", payload.get("type"))
+    data_items = payload.get("data", [])
+    if isinstance(payload.get("markdown"), str):
+        data_items = [payload]
+
+    ingested = []
+    for item in data_items:
+        text_content = item.get("markdown") or item.get("content") or ""
+        source_url = item.get("metadata", {}).get("sourceURL") or item.get("url")
+        if not text_content and item.get("metadata", {}).get("title"):
+            text_content = item["metadata"]["title"]
+
+        if text_content:
+            try:
+                res = process_tender_and_fetch_satellite_data(text_content, db=db, filename=source_url)
+                ingested.append({
+                    "tender_id": res.get("tender_id"),
+                    "tender_number": res.get("tender_number"),
+                    "status": "ingested"
+                })
+            except Exception as e:
+                logger.error("Failed to process webhook page: %s", e)
+
+    return {
+        "status": "received",
+        "processed_count": len(ingested),
+        "ingested": ingested
+    }
+
+@app.post("/api/crawler/search")
+def search_and_scrape_tenders(
+    query: str = Query(..., description="Tender search term or location"),
+    limit: int = Query(3, ge=1, le=10),
+    db: Session = Depends(get_db)
+):
+    """
+    Searches the web via Firecrawl (with stealth fallback), scrapes public notices,
+    and ingests them into the audit ledger.
+    """
+    client = FirecrawlClient()
+    scraped_results = client.search_and_scrape(query, limit=limit)
+
+    newly_added = []
+    for result in scraped_results:
+        raw_content = result.get("content")
+        if raw_content:
+            try:
+                res = process_tender_and_fetch_satellite_data(raw_content, db=db, filename=result.get("source_url"))
+                newly_added.append({
+                    "tender_id": res.get("tender_id"),
+                    "tender_number": res.get("tender_number"),
+                    "title": result.get("title"),
+                    "engine": result.get("engine")
+                })
+            except Exception as e:
+                logger.warning("Error processing scraped tender: %s", e)
+
+    return {
+        "query": query,
+        "scraped_count": len(scraped_results),
+        "ingested_count": len(newly_added),
+        "tenders": newly_added
+    }
+
+@app.get("/api/crawler/status")
+def get_crawler_status():
+    """Returns status of Firecrawl integration and continuous background scraper."""
+    api_key_set = bool(os.getenv("FIRECRAWL_API_KEY"))
+    return {
+        "firecrawl_configured": api_key_set,
+        "engine": "firecrawl-api" if api_key_set else "stealth-resilient-scraper",
+        "continuous_scraping_active": continuous_crawler.is_running,
+        "total_scraped": continuous_crawler.scraped_count,
+        "last_run": continuous_crawler.last_run_timestamp,
+        "webhook_url": "/api/webhooks/firecrawl"
+    }
+
+@app.post("/api/crawler/continuous/toggle")
+def toggle_continuous_crawler(enable: bool = Query(...)):
+    """Starts or stops the continuous background webhook scraper."""
+    if enable:
+        continuous_crawler.start(interval=60)
+    else:
+        continuous_crawler.stop()
+    return {
+        "continuous_scraping_active": continuous_crawler.is_running,
+        "status": "started" if continuous_crawler.is_running else "stopped"
+    }
+

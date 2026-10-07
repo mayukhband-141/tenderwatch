@@ -18,6 +18,11 @@ let modalCompareMode = 'curtain';
 let modalBlinkInterval = null;
 let modalBlinkState = false;
 
+// Search & Webhook Scraper State
+let searchQuery = '';
+let isContinuousScraping = false;
+
+
 // Initialize Map with Multi-Provider Basemaps
 function initMap() {
   map = L.map('map-container', {
@@ -431,14 +436,62 @@ function updateKpiSummary() {
   if (countEl) countEl.textContent = `${tenders.length} Active Records`;
 }
 
-// Render Left Sidebar Registry
+// Search Input Handlers
+function handleTenderSearch(val) {
+  searchQuery = (val || '').trim().toLowerCase();
+  const clearBtn = document.getElementById('search-clear-btn');
+  if (clearBtn) clearBtn.style.display = searchQuery ? 'inline-block' : 'none';
+  renderTenderList();
+}
+
+function clearSearchInput() {
+  searchQuery = '';
+  const input = document.getElementById('tender-search-input');
+  if (input) input.value = '';
+  const clearBtn = document.getElementById('search-clear-btn');
+  if (clearBtn) clearBtn.style.display = 'none';
+  renderTenderList();
+}
+
+// Render Left Sidebar Registry with Real-Time Filtering
 function renderTenderList() {
   const container = document.getElementById('tender-list');
   container.innerHTML = '';
 
-  const filtered = activeFilter === 'all' 
+  let filtered = activeFilter === 'all' 
     ? tenders 
     : tenders.filter(t => (t.projects?.[0]?.project_type || '').toLowerCase() === activeFilter.toLowerCase());
+
+  if (searchQuery) {
+    filtered = filtered.filter(t => {
+      const title = (t.title || '').toLowerCase();
+      const num = (t.tender_number || '').toLowerCase();
+      const dept = (t.department || '').toLowerCase();
+      const loc = (t.locations?.[0]?.location_text || '').toLowerCase();
+      const ptype = (t.projects?.[0]?.project_type || '').toLowerCase();
+      return title.includes(searchQuery) || num.includes(searchQuery) || dept.includes(searchQuery) || loc.includes(searchQuery) || ptype.includes(searchQuery);
+    });
+  }
+
+  const countEl = document.getElementById('tenders-count');
+  if (countEl) countEl.textContent = `${filtered.length} / ${tenders.length} Records`;
+
+  if (filtered.length === 0) {
+    const emptyCard = document.createElement('div');
+    emptyCard.className = 'tender-record';
+    emptyCard.style.textAlign = 'center';
+    emptyCard.style.padding = '14px 10px';
+    emptyCard.innerHTML = `
+      <div style="font-size: 0.68rem; color: var(--text-tertiary); margin-bottom: 8px;">
+        No local records for "${searchQuery || activeFilter}"
+      </div>
+      <button class="btn btn-primary" style="font-size: 0.64rem; width: 100%; justify-content: center; padding: 5px 8px;" onclick="triggerWebSearchAndScrape('${searchQuery}')">
+        Scrape Web via Firecrawl
+      </button>
+    `;
+    container.appendChild(emptyCard);
+    return;
+  }
 
   filtered.forEach(t => {
     const projType = t.projects?.[0]?.project_type || 'bridge';
@@ -472,6 +525,78 @@ function filterTenders(type) {
   });
   renderTenderList();
 }
+
+// Scrape Web via Firecrawl / Resilient Stealth Engine
+async function triggerWebSearchAndScrape(customQuery) {
+  const input = document.getElementById('tender-search-input');
+  const q = customQuery || (input ? input.value.trim() : '') || 'infrastructure construction tender NIT';
+  const btn = document.getElementById('btn-scrape-trigger');
+  const origHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.innerHTML = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle></svg> SCRAPING...`;
+    btn.disabled = true;
+  }
+
+  try {
+    const res = await fetch(`/api/crawler/search?query=${encodeURIComponent(q)}&limit=3`, { method: 'POST' });
+    const data = await res.json();
+    await loadTenders();
+
+    const noteEl = document.getElementById('snap-offset-telemetry');
+    if (noteEl && data.ingested_count > 0) {
+      noteEl.innerHTML = `<span style="color: #10b981; font-weight: 700;">FIRECRAWL SCRAPED (${data.ingested_count} NEW)</span>: ${data.tenders[0]?.title?.slice(0, 50)}...`;
+    }
+
+    if (data.ingested_count > 0 && data.tenders?.[0]?.tender_id) {
+      selectTender(data.tenders[0].tender_id);
+    }
+  } catch (err) {
+    console.error("Scrape error:", err);
+  } finally {
+    if (btn) {
+      btn.innerHTML = origHtml;
+      btn.disabled = false;
+    }
+  }
+}
+
+// Continuous Background Scraper Service & Webhooks
+async function toggleContinuousScraper() {
+  try {
+    const nextState = !isContinuousScraping;
+    const res = await fetch(`/api/crawler/continuous/toggle?enable=${nextState}`, { method: 'POST' });
+    const data = await res.json();
+    updateCrawlerUi(data.continuous_scraping_active);
+  } catch (err) {
+    console.error("Toggle crawler error:", err);
+  }
+}
+
+async function fetchCrawlerStatus() {
+  try {
+    const res = await fetch('/api/crawler/status');
+    if (res.ok) {
+      const data = await res.json();
+      updateCrawlerUi(data.continuous_scraping_active, data.engine);
+    }
+  } catch (err) {
+    console.error("Crawler status fetch error:", err);
+  }
+}
+
+function updateCrawlerUi(isActive, engine) {
+  isContinuousScraping = !!isActive;
+  const dot = document.getElementById('crawler-dot');
+  const text = document.getElementById('crawler-status-text');
+  const engineTag = document.getElementById('crawler-engine-tag');
+
+  if (dot) dot.classList.toggle('active', isContinuousScraping);
+  if (text) text.textContent = isContinuousScraping ? 'Continuous: Active (Webhook)' : 'Continuous: Idle';
+  if (engineTag && engine) {
+    engineTag.textContent = engine === 'firecrawl-api' ? 'Firecrawl API' : 'Stealth Webhook';
+  }
+}
+
 
 // Select and Display Tender
 async function selectTender(id) {
@@ -918,4 +1043,6 @@ async function submitFileTender() {
 window.addEventListener('DOMContentLoaded', () => {
   initMap();
   loadTenders();
+  fetchCrawlerStatus();
 });
+
