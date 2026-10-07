@@ -215,12 +215,12 @@ function setCompareMode(mode) {
       if (blinkState) {
         layerBefore.style.display = 'none';
         tagRight.textContent = 'T2 Post-Award (Blink Active)';
-        tagRight.style.color = '#34d399';
+        tagRight.style.color = '#6AAF8C';
       } else {
         layerBefore.style.display = 'block';
         layerBefore.style.width = '100%';
         tagRight.textContent = 'T0 Pre-Award (Blink Active)';
-        tagRight.style.color = '#38bdf8';
+        tagRight.style.color = '#6B9FD4';
       }
     };
     updateBlink();
@@ -506,7 +506,7 @@ function renderTenderList() {
     card.innerHTML = `
       <div class="tender-row-top">
         <span class="tag-type tag-${projType}">${projType.replace('_', ' ')}</span>
-        <span style="color: #38bdf8; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; font-weight: 700;">${formattedVal}</span>
+        <span style="color: var(--accent-blue-lt); font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; font-weight: 700;">${formattedVal}</span>
       </div>
       <div class="tender-record-title">${t.title}</div>
       <div class="tender-record-meta">
@@ -614,7 +614,7 @@ async function triggerWebSearchAndScrape(customQuery) {
 
     const noteEl = document.getElementById('snap-offset-telemetry');
     if (noteEl && data.ingested_count > 0) {
-      noteEl.innerHTML = `<span style="color: #10b981; font-weight: 700;">FIRECRAWL SCRAPED (${data.ingested_count} NEW)</span>: ${data.tenders[0]?.title?.slice(0, 50)}...`;
+      noteEl.innerHTML = `<span style="color: var(--status-consistent); font-weight: 700;">FIRECRAWL SCRAPED (${data.ingested_count} NEW)</span>: ${data.tenders[0]?.title?.slice(0, 50)}...`;
     }
 
     if (data.ingested_count > 0 && data.tenders?.[0]?.tender_id) {
@@ -771,9 +771,9 @@ async function updateMapGeospatial(tender) {
     className: 'tactical-marker',
     html: `
       <div style="position: relative; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; cursor: grab;">
-        <div style="width: 14px; height: 14px; border: 2px solid #38bdf8; border-radius: 50%; background: rgba(56, 189, 248, 0.25); box-shadow: 0 0 10px rgba(56, 189, 248, 0.8);"></div>
-        <div style="position: absolute; width: 22px; height: 1px; background: rgba(56, 189, 248, 0.8);"></div>
-        <div style="position: absolute; height: 22px; width: 1px; background: rgba(56, 189, 248, 0.8);"></div>
+        <div style="width: 14px; height: 14px; border: 2px solid var(--accent-blue-lt); border-radius: 50%; background: rgba(107, 159, 212, 0.25); box-shadow: 0 0 8px rgba(107, 159, 212, 0.5);"></div>
+        <div style="position: absolute; width: 22px; height: 1px; background: rgba(107, 159, 212, 0.7);"></div>
+        <div style="position: absolute; height: 22px; width: 1px; background: rgba(107, 159, 212, 0.7);"></div>
       </div>
     `,
     iconSize: [22, 22],
@@ -790,7 +790,7 @@ async function updateMapGeospatial(tender) {
       <strong>${tender.tender_number}</strong><br>
       ${tender.title}<br>
       <i>${loc.location_text || ''}</i><br>
-      <span style="color: #38bdf8;">DRAG PIN TO RE-CALIBRATE COORDINATES</span>
+      <span style="color: var(--accent-blue-lt);">DRAG PIN TO RE-CALIBRATE COORDINATES</span>
     </div>
   `);
 
@@ -806,10 +806,10 @@ async function updateMapGeospatial(tender) {
       const areaData = await res.json();
       bufferLayer = L.geoJSON(areaData.geometry_geojson, {
         style: {
-          color: '#38bdf8',
+          color: '#4A7FC1',
           weight: 1.5,
           dashArray: '4, 4',
-          fillColor: '#0284c7',
+          fillColor: '#4A7FC1',
           fillOpacity: 0.1
         }
       }).addTo(map);
@@ -846,7 +846,7 @@ async function triggerSmartSnap() {
       // Draw dashed vector line on map
       if (snapVectorLayer) map.removeLayer(snapVectorLayer);
       snapVectorLayer = L.polyline([orig, snap], {
-        color: '#f59e0b',
+        color: '#C8882A',
         weight: 2,
         dashArray: '5, 5'
       }).addTo(map);
@@ -901,7 +901,7 @@ async function repinTender(lat, lon) {
       const a = data.adaptive_learning;
       if (a) {
         const feats = (a.emergent_features || []).slice(0, 2).join(', ').toUpperCase();
-        noteEl.innerHTML = `<span style="color: #10b981; font-weight: 700;">ADAPTIVE CALIBRATION (+${a.offset_km} KM)</span>: ${a.environmental_shift.toUpperCase()} | FEATURES: ${feats}`;
+        noteEl.innerHTML = `<span style="color: var(--status-consistent); font-weight: 700;">ADAPTIVE CALIBRATION (+${a.offset_km} KM)</span>: ${a.environmental_shift.toUpperCase()} | FEATURES: ${feats}`;
       } else {
         noteEl.innerHTML = `RE-PINNED TO [${lat.toFixed(4)}°N, ${lon.toFixed(4)}°E]`;
       }
@@ -1024,6 +1024,23 @@ function displayVerificationResult(run) {
   // Specs Table
   const specMatch = document.getElementById('spec-match');
   if (specMatch) specMatch.textContent = `${(scores.object_score * 100).toFixed(0)}% MATCH`;
+
+  // Contextual Candidate Discrimination Display
+  const candidateEv = (run.evidence || []).find(e => e.metadata && (e.metadata.contextual_match || e.metadata.subtype));
+  const candidateRow = document.getElementById('spec-candidate-row');
+  const reasonRow = document.getElementById('spec-reason-row');
+  const candidateSubtypeEl = document.getElementById('spec-candidate-subtype');
+  const candidateReasonEl = document.getElementById('spec-candidate-reason');
+
+  if (candidateEv && candidateEv.metadata?.subtype) {
+    if (candidateRow) candidateRow.style.display = 'table-row';
+    if (reasonRow) reasonRow.style.display = 'table-row';
+    if (candidateSubtypeEl) candidateSubtypeEl.textContent = candidateEv.metadata.subtype.toUpperCase();
+    if (candidateReasonEl) candidateReasonEl.textContent = candidateEv.metadata.reasoning || candidateEv.description;
+  } else {
+    if (candidateRow) candidateRow.style.display = 'none';
+    if (reasonRow) reasonRow.style.display = 'none';
+  }
 
   // Evidence Dossier Cards with Embedded Satellite Images
   const cardsContainer = document.getElementById('evidence-cards');

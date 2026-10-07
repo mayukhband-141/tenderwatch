@@ -13,24 +13,37 @@
   
   <style>
     :root {
-      --bg-canvas: #070a12;
-      --bg-panel: #0b111e;
-      --bg-surface: #101828;
-      --bg-surface-elevated: #162238;
-      --border-subtle: #1a253b;
-      --border-hover: #2e3e5f;
-      --border-focus: #3b82f6;
-      --text-primary: #f8fafc;
-      --text-secondary: #94a3b8;
-      --text-tertiary: #64748b;
-      --accent-blue: #3b82f6;
-      --accent-cyan: #06b6d4;
-      --accent-emerald: #10b981;
-      --accent-amber: #f59e0b;
-      --accent-rose: #ef4444;
-      --status-consistent: #10b981;
-      --status-inconclusive: #f59e0b;
-      --status-mismatch: #ef4444;
+      /* Canvas & Surfaces — true black-navy hierarchy */
+      --bg-canvas:           #05070d;
+      --bg-panel:            #090c14;
+      --bg-surface:          #0d1219;
+      --bg-surface-elevated: #121822;
+
+      /* Borders — structural, not decorative */
+      --border-subtle:  #181f2e;
+      --border-mid:     #232d42;
+      --border-hover:   #2e3a52;
+      --border-focus:   #4A7FC1;
+
+      /* Typography — maximum contrast hierarchy */
+      --text-primary:   #EDF0F5;
+      --text-secondary: #8A96AA;
+      --text-tertiary:  #535E72;
+      --text-muted:     #353D4E;
+
+      /* Accent — steel blue authority, no neon */
+      --accent-blue:    #4A7FC1;
+      --accent-blue-lt: #6B9FD4;
+
+      /* Status — desaturated, institutional */
+      --status-consistent:   #4A8C6F;   /* muted forest green */
+      --status-inconclusive: #B07D35;   /* warm amber-brown */
+      --status-mismatch:     #8C3F3F;   /* deep brick red */
+
+      /* Functional semantic */
+      --accent-amber: #C8882A;
+      --accent-rose:  #A04040;
+      --accent-green: #3D7A5C;
     }
 
     * {
@@ -79,9 +92,9 @@
     }
 
     .brand-mark {
-      background: #111e33;
-      border: 1px solid #1e3a8a;
-      color: #38bdf8;
+      background: #0e1520;
+      border: 1px solid #2a3548;
+      color: var(--accent-blue-lt);
       font-family: 'JetBrains Mono', monospace;
       font-size: 0.72rem;
       font-weight: 700;
@@ -178,25 +191,25 @@
     }
 
     .btn-primary {
-      background: #1d4ed8;
-      border-color: #2563eb;
-      color: #ffffff;
+      background: #1a2e4a;
+      border-color: #2e4d73;
+      color: #C8DCEF;
     }
 
     .btn-primary:hover {
-      background: #2563eb;
-      border-color: #3b82f6;
+      background: #20395c;
+      border-color: var(--accent-blue);
     }
 
     .btn-accent {
-      background: #0f766e;
-      border-color: #14b8a6;
-      color: #ffffff;
+      background: #162C22;
+      border-color: #244D38;
+      color: #78B89A;
     }
 
     .btn-accent:hover {
-      background: #14b8a6;
-      border-color: #2dd4bf;
+      background: #1c3a2c;
+      border-color: #3D7A5C;
     }
 
     /* Master Workspace Grid */
@@ -234,9 +247,9 @@
       top: 14px;
       left: 14px;
       z-index: 520;
-      background: rgba(11, 17, 30, 0.95);
-      border: 1px solid #2563eb;
-      color: #93c5fd;
+      background: rgba(9, 12, 20, 0.97);
+      border: 1px solid var(--border-mid);
+      color: var(--text-secondary);
       padding: 5px 10px;
       border-radius: 4px;
       font-size: 0.68rem;
@@ -246,13 +259,14 @@
       display: flex;
       align-items: center;
       gap: 5px;
-      box-shadow: 0 4px 14px rgba(0,0,0,0.6);
+      box-shadow: 0 4px 14px rgba(0,0,0,0.7);
       transition: all 0.15s ease;
     }
 
     .btn-panel-expand:hover {
-      background: #1e40af;
-      color: #ffffff;
+      background: #121a28;
+      border-color: var(--accent-blue);
+      color: var(--text-primary);
     }
 
     .btn-icon-collapse {
@@ -312,9 +326,9 @@
     }
 
     .search-chip:hover {
-      background: rgba(56, 189, 248, 0.12);
-      border-color: #38bdf8;
-      color: #38bdf8;
+      background: rgba(74, 127, 193, 0.12);
+      border-color: var(--accent-blue);
+      color: var(--accent-blue-lt);
     }
 
     .registry-header {
@@ -390,9 +404,9 @@
     }
 
     .btn-scrape-trigger {
-      background: #172554;
-      border: 1px solid #1e40af;
-      color: #93c5fd;
+      background: #111826;
+      border: 1px solid var(--border-mid);
+      color: var(--text-secondary);
       border-radius: 4px;
       padding: 4px 8px;
       font-size: 0.64rem;
@@ -409,9 +423,9 @@
     }
 
     .btn-scrape-trigger:hover {
-      background: #1e40af;
-      color: #ffffff;
-      border-color: #3b82f6;
+      background: #16243a;
+      color: var(--text-primary);
+      border-color: var(--accent-blue);
     }
 
     .crawler-status-strip {
@@ -450,15 +464,14 @@
     }
 
     .crawler-dot.active {
-      background: #10b981;
-      box-shadow: 0 0 6px rgba(16, 185, 129, 0.8);
-      animation: pulse-dot 1.8s infinite;
+      background: var(--accent-green);
+      animation: pulse-dot 2.2s infinite;
     }
 
     @keyframes pulse-dot {
-      0% { transform: scale(0.95); opacity: 0.8; }
-      50% { transform: scale(1.3); opacity: 1; }
-      100% { transform: scale(0.95); opacity: 0.8; }
+      0% { opacity: 0.6; }
+      50% { opacity: 1; }
+      100% { opacity: 0.6; }
     }
 
     .filter-group {
@@ -498,9 +511,9 @@
     }
 
     .filter-btn.active {
-      background: #0284c7;
-      border-color: #38bdf8;
-      color: #ffffff;
+      background: #162035;
+      border-color: var(--accent-blue);
+      color: var(--accent-blue-lt);
     }
 
     .registry-list {
@@ -536,9 +549,9 @@
     }
 
     .tender-record.active {
-      border-color: #0284c7;
-      background: rgba(2, 132, 199, 0.08);
-      border-left: 3px solid #38bdf8;
+      border-color: var(--accent-blue);
+      background: rgba(74, 127, 193, 0.06);
+      border-left: 3px solid var(--accent-blue);
     }
 
     .tender-row-top {
@@ -561,11 +574,11 @@
       color: var(--text-secondary);
     }
 
-    .tag-bridge { color: #60a5fa; border-color: rgba(59, 130, 246, 0.3); }
-    .tag-highway { color: #fbbf24; border-color: rgba(245, 158, 11, 0.3); }
-    .tag-building { color: #34d399; border-color: rgba(16, 185, 129, 0.3); }
-    .tag-solar_farm { color: #c084fc; border-color: rgba(168, 85, 247, 0.3); }
-    .tag-dam { color: #38bdf8; border-color: rgba(6, 182, 212, 0.3); }
+    .tag-bridge    { color: #6B9FD4; border-color: rgba(74, 127, 193, 0.3); }
+    .tag-highway   { color: #B8922A; border-color: rgba(184, 146, 42, 0.3); }
+    .tag-building  { color: #4A8C6F; border-color: rgba(74, 140, 111, 0.3); }
+    .tag-solar_farm{ color: #8A6BBF; border-color: rgba(138, 107, 191, 0.3); }
+    .tag-dam       { color: #5A8FAA; border-color: rgba(90, 143, 170, 0.3); }
 
     .tender-record-title {
       font-size: 0.76rem;
@@ -753,23 +766,23 @@
 
     .link-action {
       font-size: 0.68rem;
-      color: #38bdf8;
+      color: var(--accent-blue-lt);
       text-decoration: none;
       display: inline-flex;
       align-items: center;
       gap: 4px;
       font-weight: 600;
       padding: 4px 8px;
-      background: rgba(56, 189, 248, 0.08);
+      background: rgba(74, 127, 193, 0.07);
       border-radius: 3px;
-      border: 1px solid rgba(56, 189, 248, 0.2);
+      border: 1px solid rgba(74, 127, 193, 0.2);
       font-family: 'JetBrains Mono', monospace;
       transition: all 0.15s ease;
     }
 
     .link-action:hover {
-      background: rgba(56, 189, 248, 0.16);
-      border-color: rgba(56, 189, 248, 0.4);
+      background: rgba(74, 127, 193, 0.14);
+      border-color: rgba(74, 127, 193, 0.4);
     }
 
     .hud-telemetry-note {
@@ -871,9 +884,9 @@
     }
 
     .tab-btn.active {
-      color: #38bdf8;
-      border-bottom-color: #38bdf8;
-      background: rgba(56, 189, 248, 0.04);
+      color: var(--accent-blue-lt);
+      border-bottom-color: var(--accent-blue);
+      background: rgba(74, 127, 193, 0.04);
     }
 
     /* Tab Content Viewports */
@@ -899,21 +912,21 @@
     }
 
     .verdict-card.verdict-CONSISTENT {
-      background: rgba(16, 185, 129, 0.08);
-      border-color: rgba(16, 185, 129, 0.3);
-      color: #34d399;
+      background: rgba(74, 140, 111, 0.07);
+      border-color: rgba(74, 140, 111, 0.3);
+      color: #6AAF8C;
     }
 
     .verdict-card.verdict-INCONCLUSIVE {
-      background: rgba(245, 158, 11, 0.08);
-      border-color: rgba(245, 158, 11, 0.3);
-      color: #fbbf24;
+      background: rgba(176, 125, 53, 0.07);
+      border-color: rgba(176, 125, 53, 0.3);
+      color: #C8962A;
     }
 
     .verdict-card.verdict-POTENTIAL_MISMATCH {
-      background: rgba(239, 68, 68, 0.08);
-      border-color: rgba(239, 68, 68, 0.3);
-      color: #f87171;
+      background: rgba(140, 63, 63, 0.07);
+      border-color: rgba(140, 63, 63, 0.3);
+      color: #B86060;
     }
 
     .verdict-header {
@@ -967,7 +980,7 @@
 
     .factor-bar-fill {
       height: 100%;
-      background: #3b82f6;
+      background: var(--accent-blue);
       border-radius: 2px;
       transition: width 0.4s ease;
     }
@@ -1040,9 +1053,9 @@
     }
 
     .compare-btn.active {
-      background: #0284c7;
-      color: #ffffff;
-      border-color: #38bdf8;
+      background: #16243a;
+      color: var(--text-primary);
+      border-color: var(--accent-blue);
     }
 
     .compare-stage {
@@ -1139,8 +1152,8 @@
       transform: translate(-50%, -50%);
       width: 28px;
       height: 28px;
-      background: #0284c7;
-      border: 2px solid #ffffff;
+      background: #1a2e4a;
+      border: 2px solid #EDF0F5;
       border-radius: 50%;
       box-shadow: 0 0 10px rgba(0, 0, 0, 0.9);
       display: flex;
@@ -1148,7 +1161,7 @@
       justify-content: center;
       cursor: ew-resize;
       z-index: 25;
-      color: #ffffff;
+      color: #EDF0F5;
     }
 
     .compare-curtain-tag {
@@ -1165,8 +1178,8 @@
       letter-spacing: 0.04em;
     }
 
-    .tag-left { left: 8px; color: #94a3b8; }
-    .tag-right { right: 8px; color: #34d399; }
+    .tag-left  { left: 8px;  color: var(--text-secondary); }
+    .tag-right { right: 8px; color: var(--accent-blue-lt); }
 
     /* Precision Range Slider Below Viewer */
     .compare-range-input {
@@ -1183,7 +1196,7 @@
       appearance: none;
       width: 14px;
       height: 14px;
-      background: #38bdf8;
+      background: var(--accent-blue);
       border-radius: 50%;
       cursor: pointer;
     }
@@ -1216,9 +1229,9 @@
       letter-spacing: 0.05em;
     }
 
-    .badge-CLAIM { background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
-    .badge-OBSERVATION { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
-    .badge-INFERENCE { background: rgba(168, 85, 247, 0.15); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.3); }
+    .badge-CLAIM       { background: rgba(74, 127, 193, 0.10); color: var(--accent-blue-lt);  border: 1px solid rgba(74, 127, 193, 0.25); }
+    .badge-OBSERVATION { background: rgba(74, 140, 111, 0.10); color: #6AAF8C; border: 1px solid rgba(74, 140, 111, 0.25); }
+    .badge-INFERENCE   { background: rgba(138, 107, 191, 0.10); color: #9E88CC; border: 1px solid rgba(138, 107, 191, 0.25); }
 
     .chain-desc {
       font-size: 0.72rem;
@@ -1326,12 +1339,12 @@
       <div class="kpi-divider"></div>
       <div class="kpi-unit">
         <span class="kpi-label">Topological Snap:</span>
-        <span class="kpi-data" style="color: #38bdf8;" id="kpi-corridor">Waterway Corridor Active</span>
+        <span class="kpi-data" style="color: var(--accent-blue-lt);" id="kpi-corridor">Waterway Corridor Active</span>
       </div>
       <div class="kpi-divider"></div>
       <div class="kpi-unit">
         <span class="kpi-label">Constellation:</span>
-        <span class="kpi-data" style="color: #34d399;">Copernicus 10m + Maxar HD</span>
+        <span class="kpi-data" style="color: var(--text-secondary);">Copernicus 10m + Maxar HD</span>
       </div>
     </div>
 
@@ -1572,13 +1585,21 @@
             <td class="matrix-key">STRUCTURE MATCH</td>
             <td class="matrix-val" id="spec-match">--</td>
           </tr>
+          <tr id="spec-candidate-row" style="display: none;">
+            <td class="matrix-key">CANDIDATE DISCRIMINATION</td>
+            <td class="matrix-val" id="spec-candidate-subtype" style="color: var(--accent-blue-lt);">--</td>
+          </tr>
+          <tr id="spec-reason-row" style="display: none;">
+            <td class="matrix-key">DISCRIMINATION REASON</td>
+            <td class="matrix-val" id="spec-candidate-reason" style="font-size: 0.62rem; line-height: 1.35; color: var(--text-secondary);">--</td>
+          </tr>
         </table>
 
         <!-- Mini Visual Evidence Strip -->
         <div style="background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 4px; padding: 10px;">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
             <span style="font-size: 0.64rem; font-weight: 700; color: var(--text-tertiary); text-transform: uppercase;">Visual Intelligence Capture</span>
-            <span style="font-size: 0.64rem; color: #38bdf8; cursor: pointer; font-family: 'JetBrains Mono', monospace;" onclick="switchPanelTab('vision')">Open Compare Slider &rarr;</span>
+            <span style="font-size: 0.62rem; color: var(--text-secondary); cursor: pointer; font-family: 'JetBrains Mono', monospace;" onclick="switchPanelTab('vision')">Open Compare Slider &rarr;</span>
           </div>
           <img id="img-quick-preview" src="" alt="AI Target HUD" style="width: 100%; height: 110px; object-fit: cover; border-radius: 3px; display: none;">
         </div>
@@ -1662,7 +1683,7 @@
       <div class="tab-view" id="tab-pane-dossier">
         <div style="display: flex; justify-content: space-between; align-items: center;">
           <span style="font-size: 0.65rem; font-weight: 700; text-transform: uppercase; color: var(--text-tertiary);">Forensic Evidence Chain</span>
-          <span style="font-size: 0.62rem; color: var(--accent-cyan); font-family: 'JetBrains Mono', monospace;">ISO-19115 READY</span>
+          <span style="font-size: 0.62rem; color: var(--accent-blue-lt); font-family: 'JetBrains Mono', monospace;">ISO-19115 READY</span>
         </div>
 
         <div id="evidence-cards" style="display: flex; flex-direction: column; gap: 8px;">
@@ -1778,7 +1799,7 @@
   <div id="scrape-progress-modal" class="modal-backdrop" style="display: none;">
     <div class="modal-box" style="width: 440px; text-align: center; padding: 22px;">
       <div style="display: flex; justify-content: center; margin-bottom: 12px;">
-        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.5" style="animation: spin 1.5s linear infinite;">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="var(--accent-blue-lt)" stroke-width="2" style="animation: spin 2s linear infinite;">
           <circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-linecap="round"></circle>
         </svg>
       </div>
@@ -1789,8 +1810,8 @@
         Extracting procurement specifications &amp; geocoding site...
       </div>
       <div style="background: var(--bg-canvas); border: 1px solid var(--border-subtle); border-radius: 4px; padding: 10px; text-align: left; font-size: 0.65rem; font-family: 'JetBrains Mono', monospace; display: flex; flex-direction: column; gap: 6px;">
-        <div style="color: #34d399;" id="prog-step-1">[OK] Dispatched crawl query to Firecrawl engine</div>
-        <div style="color: #38bdf8;" id="prog-step-2">[RUN] Ingesting NIT tender notice &amp; coordinates...</div>
+        <div style="color: var(--accent-green);" id="prog-step-1">[OK] Dispatched crawl query to Firecrawl engine</div>
+        <div style="color: var(--accent-blue-lt);" id="prog-step-2">[RUN] Ingesting NIT tender notice &amp; coordinates...</div>
         <div style="color: var(--text-tertiary);" id="prog-step-3">[ ] Indexing Copernicus Sentinel-2 STAC constellation</div>
       </div>
     </div>

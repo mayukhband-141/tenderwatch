@@ -5,6 +5,22 @@ Format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [0.9.0] - 2026-10-07
+
+### Added — Structural Contextual Matcher & Professional Institutional UI Overhaul
+- **Structural Contextual Matcher Engine** (`packages/cv/tender_contextual_matcher.py`):
+  - Solved candidate ambiguity when multiple infrastructure objects exist in the same satellite patch (e.g. steel arch railway bridge vs adjacent road girder bridge over the Chenab river gorge).
+  - Extracts structural discriminator clues from tender specifications (arch, cable-stayed, suspension, railway vs road, gorge setting, span length, river name).
+  - Prompts vision intelligence with a multi-candidate evaluation matrix, ranking candidate structures by blending vision detection with textual engineering specifications.
+  - Generates heuristic candidate models for offline resilience, persisting winning features to `structural_memory.json`.
+- **Audit Evidence Chain Integration** (`packages/cv/scoring.py`, `apps/api/main.py`):
+  - Injects formal `OBSERVATION` items documenting structural discrimination and reasoning into the ISO-ready forensic evidence chain.
+- **Data-Driven Matrix UI & Neon Palette Removal** (`apps/web/index.html`, `apps/web/static/app.js`):
+  - Replaced high-contrast neon accents with muted steel-blue (`#4A7FC1`, `#6B9FD4`), forest green (`#4A8C6F`), and warm amber (`#C8882A`) institutional variables.
+  - Added `CANDIDATE DISCRIMINATION` and `DISCRIMINATION REASON` rows to the technical parameters matrix in the audit panel.
+
+---
+
 ## [0.8.0] - 2026-10-07
 
 ### Added — Smart Topological Waterway Snapping & Sleek Data-Driven Dashboard
