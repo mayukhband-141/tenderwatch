@@ -442,6 +442,10 @@ function switchAppView(viewName) {
     }
   });
 
+  if (viewName === 'landing') {
+    initLandingPageGraphics();
+  }
+
   if (viewName === 'discovery' && map) {
     setTimeout(() => {
       map.invalidateSize();
@@ -1475,10 +1479,161 @@ async function submitFileTender() {
   }
 }
 
+// Procedural Terrain & Interactive Comparison for Landing Page
+function generateValleyTerrainSVG(hasBridge) {
+  const bridgeElement = hasBridge ? `
+    <!-- Chenab Rail Arch Bridge Structure -->
+    <g class="bridge-structure" filter="drop-shadow(0 6px 12px rgba(0,0,0,0.5))">
+      <!-- Shadow on river canyon below -->
+      <path d="M 520 280 Q 600 320 680 340" stroke="rgba(10,20,30,0.4)" stroke-width="8" fill="none" stroke-linecap="round"/>
+      <!-- Main Steel Arch Ribs -->
+      <path d="M 500 240 Q 600 370 700 390" stroke="#b0c8dc" stroke-width="4.5" fill="none"/>
+      <path d="M 505 245 Q 600 365 695 385" stroke="#486581" stroke-width="2" fill="none"/>
+      <!-- Vertical Spandrel Columns -->
+      <line x1="530" y1="262" x2="530" y2="295" stroke="#9fb3c8" stroke-width="2"/>
+      <line x1="560" y1="285" x2="560" y2="335" stroke="#9fb3c8" stroke-width="2"/>
+      <line x1="600" y1="305" x2="600" y2="368" stroke="#9fb3c8" stroke-width="2.5"/>
+      <line x1="640" y1="322" x2="640" y2="378" stroke="#9fb3c8" stroke-width="2"/>
+      <line x1="670" y1="337" x2="670" y2="385" stroke="#9fb3c8" stroke-width="2"/>
+      <!-- Continuous Concrete Deck & Track Line -->
+      <path d="M 440 220 L 760 380" stroke="#f0f4f8" stroke-width="7" stroke-linecap="round"/>
+      <path d="M 440 220 L 760 380" stroke="#627d98" stroke-width="2" stroke-linecap="round"/>
+      <!-- Pylon Abutments on Mountain Faces -->
+      <rect x="430" y="210" width="16" height="26" fill="#829ab1" rx="2" transform="rotate(26 438 223)"/>
+      <rect x="752" y="370" width="16" height="26" fill="#829ab1" rx="2" transform="rotate(26 760 383)"/>
+      <!-- Radar / Optical Detection Reticle Rings -->
+      <circle cx="600" cy="300" r="18" stroke="#00e699" stroke-width="1.5" stroke-dasharray="3,3" fill="none"/>
+      <circle cx="600" cy="300" r="4" fill="#00e699"/>
+      <text x="625" y="305" fill="#00e699" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="bold">CONFIRMED (0.94)</text>
+    </g>
+  ` : `
+    <!-- Pre-Construction Gorge Annotation -->
+    <g class="pre-construction-annot">
+      <circle cx="600" cy="300" r="22" stroke="#e06c75" stroke-width="1.5" stroke-dasharray="4,3" fill="none"/>
+      <line x1="585" y1="285" x2="615" y2="315" stroke="#e06c75" stroke-width="1.5"/>
+      <line x1="615" y1="285" x2="585" y2="315" stroke="#e06c75" stroke-width="1.5"/>
+      <text x="630" y="305" fill="#e06c75" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="bold">NO STRUCTURE</text>
+    </g>
+  `;
+
+  return `
+    <svg viewBox="0 0 1200 675" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="skyGrad_${hasBridge ? '1' : '0'}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#192a3e"/>
+          <stop offset="100%" stop-color="#243b53"/>
+        </linearGradient>
+        <linearGradient id="riverGrad_${hasBridge ? '1' : '0'}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#103a4c"/>
+          <stop offset="50%" stop-color="#1b536b"/>
+          <stop offset="100%" stop-color="#0d2b38"/>
+        </linearGradient>
+        <linearGradient id="slopeLeft_${hasBridge ? '1' : '0'}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#2d4a3e"/>
+          <stop offset="50%" stop-color="#203a30"/>
+          <stop offset="100%" stop-color="#14261f"/>
+        </linearGradient>
+        <linearGradient id="slopeRight_${hasBridge ? '1' : '0'}" x1="1" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#3b5e4f"/>
+          <stop offset="60%" stop-color="#284438"/>
+          <stop offset="100%" stop-color="#182c24"/>
+        </linearGradient>
+      </defs>
+      <!-- Deep Valley Background -->
+      <rect width="1200" height="675" fill="url(#skyGrad_${hasBridge ? '1' : '0'})"/>
+      
+      <!-- Distant Ridge Contours -->
+      <path d="M 0 220 Q 250 140 500 180 T 1000 150 L 1200 190 L 1200 675 L 0 675 Z" fill="#1b2e3b" opacity="0.6"/>
+      <path d="M 0 290 Q 350 200 700 270 T 1200 240 L 1200 675 L 0 675 Z" fill="#1f3b33" opacity="0.7"/>
+
+      <!-- Chenab Gorge Meandering River (NDWI active water body) -->
+      <path d="M 320 0 Q 420 180 520 280 T 720 460 Q 840 560 980 675 L 850 675 Q 730 540 620 440 T 430 260 Q 340 160 240 0 Z" fill="url(#riverGrad_${hasBridge ? '1' : '0'})"/>
+      <path d="M 280 0 Q 380 170 475 270 T 670 450 Q 785 550 915 675" stroke="#337799" stroke-width="3" fill="none" opacity="0.4"/>
+
+      <!-- West Canyon Mountain Slopes -->
+      <path d="M 0 180 Q 200 260 380 340 T 520 675 L 0 675 Z" fill="url(#slopeLeft_${hasBridge ? '1' : '0'})"/>
+      <path d="M 0 260 Q 180 330 320 420 L 380 675 L 0 675 Z" fill="#1b3027"/>
+
+      <!-- East Canyon Mountain Slopes -->
+      <path d="M 1200 200 Q 1000 290 820 400 T 660 675 L 1200 675 Z" fill="url(#slopeRight_${hasBridge ? '1' : '0'})"/>
+      <path d="M 1200 310 Q 1020 410 880 500 L 780 675 L 1200 675 Z" fill="#172e23"/>
+
+      <!-- Forest Canopy & Rock Texture Grid -->
+      <circle cx="150" cy="380" r="18" fill="#193326" opacity="0.5"/>
+      <circle cx="210" cy="440" r="26" fill="#152b20" opacity="0.6"/>
+      <circle cx="980" cy="420" r="22" fill="#1f382a" opacity="0.5"/>
+      <circle cx="910" cy="510" r="30" fill="#162c21" opacity="0.6"/>
+
+      <!-- Elevation Contours (Topological Lines) -->
+      <path d="M 40 240 Q 220 310 390 380" stroke="rgba(191,227,255,0.12)" stroke-width="1.2" fill="none" stroke-dasharray="4,4"/>
+      <path d="M 20 320 Q 200 390 350 470" stroke="rgba(191,227,255,0.12)" stroke-width="1.2" fill="none" stroke-dasharray="4,4"/>
+      <path d="M 1160 270 Q 980 350 810 440" stroke="rgba(191,227,255,0.12)" stroke-width="1.2" fill="none" stroke-dasharray="4,4"/>
+
+      <!-- Bridge Or No Bridge Component -->
+      ${bridgeElement}
+
+      <!-- Grid Coordinate Overlay -->
+      <g stroke="rgba(255,255,255,0.06)" stroke-width="1">
+        <line x1="300" y1="0" x2="300" y2="675"/>
+        <line x1="600" y1="0" x2="600" y2="675"/>
+        <line x1="900" y1="0" x2="900" y2="675"/>
+        <line x1="0" y1="225" x2="1200" y2="225"/>
+        <line x1="0" y1="450" x2="1200" y2="450"/>
+      </g>
+    </svg>
+  `;
+}
+
+function updateLandingCompare(val) {
+  const box = document.getElementById('landing-cmp-box');
+  if (box) {
+    box.style.setProperty('--x', `${val}%`);
+  }
+}
+
+function initLandingPageGraphics() {
+  const heroTerrain = document.getElementById('landing-terrain');
+  if (heroTerrain && !heroTerrain.innerHTML.trim()) {
+    heroTerrain.innerHTML = generateValleyTerrainSVG(true);
+  }
+
+  const cmpBefore = document.getElementById('cmpBefore');
+  if (cmpBefore && !cmpBefore.innerHTML.trim()) {
+    cmpBefore.innerHTML = generateValleyTerrainSVG(false);
+  }
+
+  const cmpAfter = document.getElementById('cmpAfter');
+  if (cmpAfter && !cmpAfter.innerHTML.trim()) {
+    cmpAfter.innerHTML = generateValleyTerrainSVG(true);
+  }
+
+  const cmpRange = document.getElementById('landing-cmp-range');
+  if (cmpRange) {
+    cmpRange.addEventListener('input', (e) => {
+      updateLandingCompare(e.target.value);
+    });
+  }
+}
+
+function copyCliCommand() {
+  const code = `git clone https://github.com/tenderwatch/tenderwatch.git\ncd tenderwatch\npip install -r requirements.txt\npython -m packages.cv.tender_contextual_matcher --tender-id "USBRL-CHENAB-2024-001" --mode "resnet18-physics" --export-dossier ./dossier.json`;
+  navigator.clipboard.writeText(code).then(() => {
+    const btn = document.querySelector('.code-terminal button');
+    if (btn) {
+      const orig = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = orig; }, 2000);
+    }
+  }).catch(() => {
+    alert("Copied to clipboard!");
+  });
+}
+
 window.addEventListener('DOMContentLoaded', () => {
   initMap();
   loadTenders();
   fetchCrawlerStatus();
+  initLandingPageGraphics();
 
   // Support URL hash navigation (#landing, #discovery, #registry, #auth)
   const hash = window.location.hash.replace('#', '');

@@ -7,7 +7,7 @@
   <!-- Google Fonts & Leaflet CSS -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Schibsted+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   
@@ -1402,282 +1402,481 @@
     }
 
     /* =========================================================================
-       1. Landing Page Styles
+       1. Sleek Editorial Landing Page Styles
        ========================================================================= */
+    :root {
+      --night: #0a1022; --night-2: #101a33; --night-3: #1a2748;
+      --paper: #eef1ec; --paper-2: #e3e8e2; --card: #fbfcfa;
+      --ink: #121a1f; --ink-2: #44525a; --ink-3: #5c696f;
+      --on-night: #eef1ec; --on-night-2: #aebbcb;
+      --ice: #bfe3ff; --line-paper: rgba(18, 26, 31, .14); --line-night: rgba(238, 241, 236, .16);
+      --found: #0f7b5f; --found-bg: #dff1e9;
+      --none: #9a5700;  --none-bg: #f8e9d2;
+      --amb: #5558a6;   --amb-bg: #e7e8f6;
+      --insuf: #5d6673; --insuf-bg: #e6e9ee;
+      --optical: #3987e5; --radar: #d95926;
+      --display: "Bricolage Grotesque", "Schibsted Grotesk", system-ui, sans-serif;
+      --body: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --landing-wrap: min(1160px, calc(100% - 48px));
+    }
+
     #view-landing {
       overflow-y: auto !important;
-      background: radial-gradient(circle at 50% 0%, #0d1526 0%, #05070d 75%);
+      background: var(--night);
+      color: var(--ink);
+      font-family: var(--body);
+      font-size: 16px;
+      line-height: 1.6;
     }
 
-    .landing-container {
-      max-width: 1240px;
-      margin: 0 auto;
-      padding: 40px 24px 80px 24px;
-      display: flex;
-      flex-direction: column;
-      gap: 48px;
+    #view-landing h1, #view-landing h2, #view-landing h3 {
+      font-family: var(--display);
+      font-weight: 700;
+      margin: 0;
+      letter-spacing: -0.03em;
+      line-height: 1.05;
+      font-variation-settings: "opsz" 96;
     }
+    #view-landing h2 { font-size: clamp(2.1rem, 4.4vw, 3.6rem); }
+    #view-landing h3 { font-size: 1.35rem; letter-spacing: -0.02em; line-height: 1.15; }
 
     .landing-hero {
+      position: relative;
+      height: 92vh;
+      min-height: 600px;
+      background: var(--night);
+      overflow: hidden;
+    }
+    .hero-stage {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background: #3c5a42;
+      color: var(--on-night);
+    }
+    .hero-terrain {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 1600px;
+      height: 1000px;
+      margin: -500px 0 0 -800px;
+      transform-origin: 50% 50%;
+      will-change: transform;
+    }
+    .hero-grain {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: .16;
+      mix-blend-mode: overlay;
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .9 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+    }
+    .hero-scan {
+      position: absolute;
+      top: -25%;
+      left: 0;
+      width: 26vmax;
+      height: 150%;
+      pointer-events: none;
+      mix-blend-mode: screen;
+      background: linear-gradient(90deg, rgba(191, 227, 255, 0), rgba(191, 227, 255, .12) 55%, rgba(191, 227, 255, .34) 96%, rgba(255, 255, 255, .95) 100%);
+      transform: rotate(14deg);
+      animation: scanSweep 6s ease-in-out infinite alternate;
+    }
+    @keyframes scanSweep {
+      0% { transform: translate3d(-30%, 0, 0) rotate(14deg); opacity: 0.4; }
+      100% { transform: translate3d(140%, 0, 0) rotate(14deg); opacity: 0.9; }
+    }
+    .hero-haze {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(125% 95% at 50% 55%, rgba(10, 16, 34, 0) 32%, rgba(10, 16, 34, .88) 100%), linear-gradient(180deg, rgba(31, 58, 95, .6), rgba(31, 58, 95, 0) 50%);
+    }
+    .hero-scrim {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(90deg, rgba(10, 16, 34, .88) 0%, rgba(10, 16, 34, .62) 38%, rgba(10, 16, 34, 0) 70%);
+    }
+    .hero-copy {
+      position: absolute;
+      left: max(28px, 7vw);
+      top: 50%;
+      transform: translateY(-50%);
+      width: min(640px, 58vw);
+      z-index: 10;
       display: flex;
       flex-direction: column;
-      align-items: center;
-      text-align: center;
-      gap: 20px;
-      padding: 20px 0 10px 0;
+      gap: 18px;
     }
-
-    .landing-badge {
+    .hero-copy h1 {
+      font-size: clamp(2.8rem, 6.2vw, 5.2rem);
+      color: #EDF1F7;
+      text-wrap: balance;
+    }
+    .hero-copy .sub {
+      font-size: clamp(1.05rem, 1.4vw, 1.24rem);
+      line-height: 1.5;
+      color: #d9e2ec;
+      max-width: 44ch;
+    }
+    .hero-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 10px;
+    }
+    .btn-sleek {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      background: rgba(74, 127, 193, 0.08);
-      border: 1px solid rgba(74, 127, 193, 0.25);
-      color: var(--accent-blue-lt);
-      padding: 5px 14px;
-      border-radius: 20px;
-      font-size: 0.68rem;
-      font-family: 'JetBrains Mono', monospace;
-      font-weight: 700;
-      letter-spacing: 0.06em;
+      text-decoration: none;
+      padding: 13px 22px;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      border: 1.5px solid transparent;
+      cursor: pointer;
+      font-family: var(--body);
+      transition: all 0.15s ease;
+    }
+    .btn-sleek.solid { background: var(--paper); color: var(--ink); }
+    .btn-sleek.solid:hover { background: #fff; transform: translateY(-1px); }
+    .btn-sleek.ghost { color: var(--on-night); border-color: rgba(238, 241, 236, .45); background: rgba(10, 16, 34, .35); backdrop-filter: blur(8px); }
+    .btn-sleek.ghost:hover { border-color: var(--on-night); background: rgba(10, 16, 34, .6); }
+
+    .hero-reticle {
+      position: absolute;
+      left: 72%;
+      top: 48%;
+      width: 180px;
+      height: 180px;
+      margin: -90px 0 0 -90px;
+      pointer-events: none;
+      z-index: 5;
+    }
+    .hero-reticle i {
+      position: absolute;
+      width: 30px;
+      height: 30px;
+      border: 3px solid var(--ice);
+      filter: drop-shadow(0 0 6px rgba(191, 227, 255, .7));
+    }
+    .hero-reticle i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; }
+    .hero-reticle i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; }
+    .hero-reticle i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; }
+    .hero-reticle i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; }
+
+    .hero-card {
+      position: absolute;
+      left: calc(72% - 150px);
+      top: calc(48% + 110px);
+      width: 300px;
+      background: var(--card);
+      color: var(--ink);
+      border-radius: 14px;
+      padding: 16px 18px 15px;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, .12), 0 18px 44px rgba(0, 0, 0, .38);
+      z-index: 10;
+    }
+    .hero-card b { display: block; font-weight: 600; line-height: 1.3; font-size: 0.95rem; }
+    .hero-card .m { margin-top: 6px; font-size: .88rem; color: var(--ink-2); line-height: 1.4; }
+    .hero-card .n { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-paper); font-size: .80rem; color: var(--ink-3); line-height: 1.35; }
+
+    .hero-scalebar {
+      position: absolute;
+      right: 28px;
+      bottom: 24px;
+      text-align: right;
+      font-size: .85rem;
+      color: #e6eef6;
+      text-shadow: 0 1px 8px rgba(0, 0, 0, .6);
+      z-index: 10;
+    }
+    .hero-scalebar .bar {
+      height: 7px;
+      width: 90px;
+      margin-top: 5px;
+      margin-left: auto;
+      border: 2px solid #e6eef6;
+      border-top: 0;
     }
 
-    .badge-pulse {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--status-consistent);
-      box-shadow: 0 0 8px rgba(74, 140, 111, 0.8);
+    /* Paper Sheet Flow */
+    .landing-sheet {
+      position: relative;
+      z-index: 2;
+      background: var(--paper);
+      border-radius: 28px 28px 0 0;
+      margin-top: -30px;
+      padding-top: 60px;
+      color: var(--ink);
+    }
+    .landing-wrap {
+      width: var(--landing-wrap);
+      margin-inline: auto;
+    }
+    .landing-pad {
+      padding-block: clamp(60px, 8vw, 110px);
     }
 
-    .landing-title {
-      font-size: 2.35rem;
-      font-weight: 800;
-      letter-spacing: -0.03em;
-      line-height: 1.2;
-      color: #EDF1F7;
-      max-width: 920px;
-    }
-
-    .landing-lead {
-      font-size: 0.98rem;
-      color: var(--text-secondary);
-      line-height: 1.6;
-      max-width: 820px;
-    }
-
-    .landing-cta-row {
-      display: flex;
+    /* Idea Section */
+    .idea-grid {
+      display: grid;
+      grid-template-columns: 1.05fr .95fr;
+      gap: clamp(32px, 6vw, 96px);
       align-items: center;
-      gap: 12px;
-      margin-top: 8px;
-      flex-wrap: wrap;
+    }
+    .idea-grid h2 { max-width: 15ch; text-wrap: balance; }
+    .idea-body {
+      margin-top: 24px;
+      display: grid;
+      gap: 16px;
+      color: var(--ink-2);
+      max-width: 50ch;
+      font-size: 1.05rem;
+    }
+    .idea-stack {
+      position: relative;
+      height: 460px;
+    }
+    .tcard {
+      position: absolute;
+      width: min(360px, 88%);
+      background: var(--card);
+      border-radius: 14px;
+      padding: 16px 18px;
+      box-shadow: 0 1px 2px rgba(18, 26, 31, .08), 0 16px 40px rgba(18, 26, 31, .14);
+      border: 1px solid rgba(18, 26, 31, .06);
+    }
+    .tcard .t { font-weight: 600; line-height: 1.3; margin: 8px 0 4px; font-size: 0.96rem; }
+    .tcard .m { font-size: .88rem; color: var(--ink-3); }
+    .tcard-badge { display: inline-flex; align-items: center; gap: 7px; font-size: .88rem; font-weight: 600; }
+    .tcard:nth-child(1) { left: 0; top: 0; }
+    .tcard:nth-child(2) { right: 0; top: 150px; }
+    .tcard:nth-child(3) { left: 8%; top: 300px; }
+
+    /* How Section */
+    .how-cols {
+      display: grid;
+      grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+      gap: clamp(32px, 6vw, 88px);
+      align-items: start;
+      margin-top: 36px;
+    }
+    .how-panel {
+      position: sticky;
+      top: 80px;
+      height: 520px;
+      border-radius: 20px;
+      background: var(--night-2);
+      color: var(--on-night);
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(10, 16, 34, .28);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
       justify-content: center;
     }
-
-    .landing-btn {
-      background: #101624;
-      border: 1px solid var(--border-mid);
-      color: var(--text-primary);
-      padding: 10px 20px;
-      border-radius: 5px;
-      font-size: 0.8rem;
-      font-weight: 600;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
+    .how-step {
+      padding: 28px 0;
+      border-bottom: 1px solid var(--line-paper);
+      display: flex;
+      flex-direction: column;
       gap: 8px;
-      transition: all 0.15s ease;
-      font-family: inherit;
     }
-
-    .landing-btn:hover {
-      background: #172136;
-      border-color: var(--border-hover);
-    }
-
-    .landing-btn-primary {
-      background: #1C3352;
-      border-color: #355A8A;
-      color: #DDEBFA;
-      box-shadow: 0 4px 14px rgba(28, 51, 82, 0.4);
-    }
-
-    .landing-btn-primary:hover {
-      background: #23426B;
-      border-color: var(--accent-blue);
-    }
-
-    .landing-stats-grid {
+    .how-step:last-child { border-bottom: none; }
+    .how-num {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 1.5px solid var(--ink);
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 14px;
-      width: 100%;
-      margin-top: 24px;
-    }
-
-    .landing-stat-card {
-      background: rgba(13, 18, 25, 0.7);
-      backdrop-filter: blur(8px);
-      border: 1px solid var(--border-subtle);
-      border-radius: 6px;
-      padding: 18px 16px;
-      text-align: left;
-    }
-
-    .stat-meta {
-      font-size: 0.62rem;
-      font-family: 'JetBrains Mono', monospace;
-      color: var(--text-tertiary);
-      font-weight: 700;
-      letter-spacing: 0.06em;
+      place-items: center;
+      font-weight: 600;
+      font-size: .92rem;
       margin-bottom: 6px;
     }
-
-    .stat-number {
-      font-size: 1.35rem;
-      font-weight: 800;
-      color: var(--text-primary);
-      letter-spacing: -0.02em;
-      margin-bottom: 4px;
+    .how-step p {
+      color: var(--ink-2);
+      max-width: 48ch;
+      font-size: 0.98rem;
     }
 
-    .stat-sub {
-      font-size: 0.68rem;
-      color: var(--text-secondary);
-      line-height: 1.3;
+    /* Interactive Compare Slider in Landing */
+    .landing-compare {
+      background: var(--paper-2);
+      border-radius: 24px;
+      padding: clamp(32px, 5vw, 64px) clamp(24px, 4vw, 56px);
+      margin-top: 20px;
+    }
+    .compare-head {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 32px;
+      align-items: end;
+      margin-bottom: 32px;
+    }
+    .compare-head h2 { max-width: 14ch; text-wrap: balance; }
+    .compare-head p { color: var(--ink-2); max-width: 44ch; justify-self: end; font-size: 1rem; }
+    .landing-cmp-box {
+      position: relative;
+      border-radius: 18px;
+      overflow: hidden;
+      aspect-ratio: 16 / 9;
+      min-height: 280px;
+      background: #4f7348;
+      --x: 50%;
+      box-shadow: 0 24px 60px rgba(18, 26, 31, .22);
+      user-select: none;
+    }
+    .landing-cmp-layer { position: absolute; inset: 0; }
+    .landing-cmp-layer svg { width: 100%; height: 100%; }
+    .landing-cmp-after { clip-path: inset(0 0 0 var(--x)); }
+    .landing-cmp-tag {
+      position: absolute;
+      top: 16px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(10, 16, 34, .82);
+      color: var(--on-night);
+      font-size: .84rem;
+      font-weight: 500;
+      z-index: 5;
+      backdrop-filter: blur(6px);
+    }
+    .landing-cmp-tag.l { left: 16px; }
+    .landing-cmp-tag.r { right: 16px; }
+    .landing-cmp-handle {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: var(--x);
+      width: 0;
+      z-index: 4;
+      pointer-events: none;
+    }
+    .landing-cmp-handle::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: -1.5px;
+      width: 3px;
+      background: #fff;
+      box-shadow: 0 0 14px rgba(0, 0, 0, .4);
+    }
+    .landing-cmp-grip {
+      position: absolute;
+      top: 50%;
+      left: 0;
+      width: 48px;
+      height: 48px;
+      margin: -24px 0 0 -24px;
+      border-radius: 50%;
+      background: #fff;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, .35);
+      color: var(--night);
+    }
+    .landing-cmp-input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: ew-resize;
+      z-index: 5;
     }
 
-    .landing-section {
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-
-    .section-tag {
-      font-size: 0.65rem;
-      font-family: 'JetBrains Mono', monospace;
-      color: var(--accent-blue-lt);
-      font-weight: 700;
-      letter-spacing: 0.08em;
-    }
-
-    .section-title {
-      font-size: 1.4rem;
-      font-weight: 800;
-      color: var(--text-primary);
-      letter-spacing: -0.02em;
-    }
-
-    .pillars-grid {
+    /* Verdicts Grid */
+    .landing-vgrid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 16px;
-      margin-top: 6px;
+      margin-top: 36px;
+      border-top: 1px solid var(--line-paper);
     }
-
-    .pillar-card {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
-      border-radius: 6px;
-      padding: 20px 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      transition: border-color 0.15s ease;
+    .landing-vc {
+      padding: 26px 24px 8px 0;
+      margin-right: 24px;
+      border-right: 1px solid var(--line-paper);
     }
-
-    .pillar-card:hover {
-      border-color: var(--border-mid);
+    .landing-vc:last-child { border-right: 0; margin-right: 0; padding-right: 0; }
+    .landing-vc .ic {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 16px;
     }
+    .landing-vc h3 { color: var(--c); font-size: 1.25rem; }
+    .landing-vc p { margin-top: 10px; color: var(--ink-2); font-size: .95rem; line-height: 1.5; }
 
-    .pillar-icon {
-      width: 36px;
-      height: 36px;
-      border-radius: 6px;
-      background: var(--bg-panel);
-      border: 1px solid var(--border-subtle);
-      display: flex;
+    /* Honest Limits Section */
+    .landing-limits {
+      background: var(--night);
+      color: var(--on-night);
+      border-radius: 26px;
+      padding: clamp(40px, 6vw, 80px) clamp(24px, 4vw, 56px);
+      margin-top: 60px;
+    }
+    .limits-rows {
+      margin-top: 32px;
+      border-top: 1px solid var(--line-night);
+    }
+    .limit-row {
+      display: grid;
+      grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+      gap: 32px;
+      padding: 22px 0;
+      border-bottom: 1px solid var(--line-night);
+    }
+    .limit-row h3 { font-size: 1.22rem; }
+    .limit-row p { color: var(--on-night-2); font-size: 0.95rem; line-height: 1.5; }
+
+    /* Run & CLI Section */
+    .landing-run {
+      margin-top: 60px;
+      padding-bottom: 60px;
+    }
+    .run-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: clamp(32px, 6vw, 88px);
       align-items: center;
-      justify-content: center;
     }
-
-    .pillar-title {
-      font-size: 0.86rem;
-      font-weight: 700;
-      color: var(--text-primary);
+    .run-grid h2 { max-width: 14ch; text-wrap: balance; }
+    .run-lede { margin-top: 18px; color: var(--ink-2); font-size: 1.05rem; }
+    .code-terminal {
+      position: relative;
+      background: var(--night-2);
+      color: #dbe6f2;
+      border-radius: 16px;
+      padding: 50px 24px 24px;
+      font: 500 .86rem/1.8 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      white-space: pre;
+      overflow-x: auto;
+      box-shadow: 0 20px 48px rgba(10, 16, 34, .25);
     }
-
-    .pillar-desc {
-      font-size: 0.72rem;
-      color: var(--text-secondary);
-      line-height: 1.5;
-    }
-
-    .jurisdiction-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 16px;
-      margin-top: 6px;
-    }
-
-    .jurisdiction-card {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
+    .code-terminal .c { color: #7f90a8; }
+    .code-terminal button {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      border: 1px solid var(--line-night);
+      background: rgba(238, 241, 236, .08);
+      color: var(--on-night);
       border-radius: 6px;
-      padding: 18px;
+      padding: 4px 10px;
+      font: 500 .78rem var(--body);
       cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 12px;
-      transition: all 0.15s ease;
     }
-
-    .jurisdiction-card:hover {
-      border-color: var(--border-focus);
-      background: #101623;
-      transform: translateY(-2px);
-    }
-
-    .jur-head {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .jur-flag {
-      font-size: 1.3rem;
-    }
-
-    .jur-name {
-      font-size: 0.88rem;
-      font-weight: 700;
-      color: var(--text-primary);
-    }
-
-    .jur-body {
-      font-size: 0.72rem;
-      color: var(--text-secondary);
-      line-height: 1.4;
-      flex: 1;
-    }
-
-    .jur-foot {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.65rem;
-      font-family: 'JetBrains Mono', monospace;
-      color: var(--text-tertiary);
-      border-top: 1px solid var(--border-subtle);
-      padding-top: 10px;
-    }
-
-    .jur-link {
-      color: var(--accent-blue-lt);
-      font-weight: 600;
-    }
+    .code-terminal button:hover { background: rgba(238, 241, 236, .16); }
 
     /* =========================================================================
        2. Global Registry Page Styles
@@ -2113,168 +2312,342 @@
        VIEW 1: LANDING PAGE (PORTAL OVERVIEW)
        ========================================================================= -->
   <section id="view-landing" class="app-view active">
-    <div class="landing-container">
-      <!-- Hero Header -->
-      <div class="landing-hero">
-        <div class="landing-badge">
+    <!-- Hero Stage -->
+    <div class="landing-hero">
+      <div class="hero-stage">
+        <div class="hero-terrain" id="landing-terrain"></div>
+        <div class="hero-grain"></div>
+        <div class="hero-scan" id="landing-scan"></div>
+        <div class="hero-haze"></div>
+        <div class="hero-scrim"></div>
+      </div>
+
+      <div class="hero-copy">
+        <div class="landing-badge" style="width: fit-content; margin-bottom: 0;">
           <span class="badge-pulse"></span>
-          SOVEREIGN GEOSPATIAL AUDIT PROTOCOL · MULTI-CONSTELLATION OPERATIONAL
+          SOVEREIGN ORBITAL FORENSICS · RESNET-18 + SENTINEL-2 STAC
         </div>
-        <h1 class="landing-title">Automated Satellite Verification for Sovereign Infrastructure Portfolios</h1>
-        <p class="landing-lead">
-          Eliminating ghost infrastructure, fraudulent claims, and physical execution discrepancies across national procurement budgets. Combining automated portal web scraping, Copernicus Sentinel-2 STAC indexing, physics-gated structural neural networks, and multimodal vision verification.
+        <h1>A tender promises a bridge. Is it there?</h1>
+        <p class="sub">
+          TenderWatch cross-checks public procurement contracts against Sentinel-2 multispectral and Maxar commercial imagery. Automatically. Without trusting self-reported completion certificates.
         </p>
-        
-        <div class="landing-cta-row">
-          <button class="landing-btn landing-btn-primary" onclick="switchAppView('discovery')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon><line x1="8" y1="2" x2="8" y2="18"></line><line x1="16" y1="6" x2="16" y2="22"></line></svg>
+        <div class="hero-btns">
+          <button class="btn-sleek solid" onclick="switchAppView('discovery')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon><line x1="8" y1="2" x2="8" y2="18"></line><line x1="16" y1="6" x2="16" y2="22"></line></svg>
             Launch Forensic GIS Console
           </button>
-          <button class="landing-btn" onclick="switchAppView('registry')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
-            Explore Scraped Registry (Global Feed)
+          <button class="btn-sleek ghost" onclick="switchAppView('registry')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+            Explore Global Registry
           </button>
-          <button class="landing-btn" onclick="switchAppView('auth')">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-            Security Clearance Access
+          <button class="btn-sleek ghost" onclick="switchAppView('auth')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+            Clearance Gate
           </button>
-        </div>
-
-        <!-- Live Global Ticker -->
-        <div class="landing-stats-grid">
-          <div class="landing-stat-card">
-            <div class="stat-meta">AUDITED CAPITAL VALUE</div>
-            <div class="stat-number" id="landing-stat-capital">₹35,840 Cr</div>
-            <div class="stat-sub">Across 10 Monitored Civil Mega-Projects</div>
-          </div>
-          <div class="landing-stat-card">
-            <div class="stat-meta">SATELLITE CONSTELLATIONS</div>
-            <div class="stat-number" style="color: var(--accent-blue-lt);">Sentinel-2 + Maxar</div>
-            <div class="stat-sub">Multi-spectral (RGB, NIR, NDWI, NDVI)</div>
-          </div>
-          <div class="landing-stat-card">
-            <div class="stat-meta">NEURAL RANKER ACCURACY</div>
-            <div class="stat-number" style="color: var(--status-consistent);">96.8%</div>
-            <div class="stat-sub">ResNet-18 + Physics Topo Gate (≥0.90 Guard)</div>
-          </div>
-          <div class="landing-stat-card">
-            <div class="stat-meta">GLOBAL JURISDICTIONS</div>
-            <div class="stat-number">4 REGIONS</div>
-            <div class="stat-sub">India (IN), USA (US), Russia (RU), Multilateral</div>
-          </div>
         </div>
       </div>
 
-      <!-- Verification Pillars Grid -->
-      <div class="landing-section">
-        <div class="section-tag">ENGINEERING ARCHITECTURE</div>
-        <h2 class="section-title">Four Pillars of Sovereign Infrastructure Audit</h2>
-        
-        <div class="pillars-grid">
-          <div class="pillar-card">
-            <div class="pillar-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent-blue-lt)" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
-            </div>
-            <div class="pillar-title">1. Automated Stealth Scraping</div>
-            <div class="pillar-desc">
-              Continuous ingestion from CPPP eProcure, GeM, SAM.gov, and Roszakupki using stealth Firecrawl scrapers and local Ollama (gemma3:4b) structured entity extraction.
-            </div>
-          </div>
-
-          <div class="pillar-card">
-            <div class="pillar-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--status-consistent)" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
-            </div>
-            <div class="pillar-title">2. STAC Orbital Cross-Examination</div>
-            <div class="pillar-desc">
-              Dynamic buffering (1500m waterways, 2000m solar farms, 3000m expressways) querying Copernicus Sentinel-2 STAC archives across T0 baseline, T1 midpoint, and T2 post-award dates.
-            </div>
-          </div>
-
-          <div class="pillar-card">
-            <div class="pillar-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent-amber)" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 12h10M12 7v10"/></svg>
-            </div>
-            <div class="pillar-title">3. Physics-Gated Neural Model</div>
-            <div class="pillar-desc">
-              Deep spatial convolutional network (ResNet-18) combined with hydrological NDWI and vegetative NDVI physics filters to isolate structural linear concrete arches from natural terrain.
-            </div>
-          </div>
-
-          <div class="pillar-card">
-            <div class="pillar-icon">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent-blue)" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-            </div>
-            <div class="pillar-title">4. Anti-Poisoning Adaptive Guard</div>
-            <div class="pillar-desc">
-              Single-sample online fine-tuning strictly gated to verified confidence scores ≥ 0.90 with CONSISTENT verdict, preventing manual mis-clicks or spoofing from degrading weights.
-            </div>
-          </div>
-        </div>
+      <!-- Reticle HUD & Scalebar -->
+      <div class="hero-reticle" aria-hidden="true">
+        <i></i><i></i><i></i><i></i>
       </div>
+      <div class="hero-card" aria-hidden="true">
+        <b>TARGET · CHENAB RIVER ARCH</b>
+        <div class="m">33.1517° N, 74.8789° E · USBRL Reasi Section</div>
+        <div class="n">Sentinel-2 MSI · Pass 2024-05-18 · Confidence 0.94</div>
+      </div>
+      <div class="hero-scalebar" aria-hidden="true">
+        <div>500 m</div>
+        <div class="bar"></div>
+      </div>
+    </div>
 
-      <!-- Regional Coverage Showcase -->
-      <div class="landing-section">
-        <div class="section-tag">GLOBAL JURISDICTIONS</div>
-        <h2 class="section-title">International Procurement Tracking Portfolios</h2>
+    <!-- Paper Editorial Sheet -->
+    <div class="landing-sheet">
+      <div class="landing-wrap">
 
-        <div class="jurisdiction-grid">
-          <div class="jurisdiction-card" onclick="openRegistryWithRegion('IN')">
-            <div class="jur-head">
-              <span class="jur-flag">🇮🇳</span>
-              <span class="jur-name">India (Bharat)</span>
-            </div>
-            <div class="jur-body">
-              National Highways Authority (NHAI), Northern Railway, Dedicated Freight Corridor (DFCCIL), SJVN Hydroelectric.
-            </div>
-            <div class="jur-foot">
-              <span>5 Active Benchmarks</span>
-              <span class="jur-link">View Portfolio &rarr;</span>
+        <!-- Idea Grid -->
+        <div class="landing-pad idea-grid">
+          <div>
+            <div class="section-tag">THE PROBLEM</div>
+            <h2>Infrastructure audits usually happen after the money is gone.</h2>
+            <div class="idea-body">
+              <p>
+                Governments release funds against signed paper completion certificates, mobile photo uploads, and contractor claims. Ghost roads get certified; bridges exist only on balance sheets.
+              </p>
+              <p>
+                TenderWatch turns the sky into an immutable witness. By pairing contract boundaries with Copernicus Sentinel-2 STAC archives, it compares what was funded against what physically exists on Earth.
+              </p>
             </div>
           </div>
-
-          <div class="jurisdiction-card" onclick="openRegistryWithRegion('US')">
-            <div class="jur-head">
-              <span class="jur-flag">🇺🇸</span>
-              <span class="jur-name">United States</span>
+          <div class="idea-stack">
+            <div class="tcard">
+              <span class="tcard-badge" style="color: var(--none);">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>
+                Contractor Milestone Report
+              </span>
+              <div class="t">"Superstructure complete across piers 4 through 8."</div>
+              <div class="m">Self-reported claim submitted for ₹18.4 Cr milestone release.</div>
             </div>
-            <div class="jur-body">
-              Federal Highway Administration (FHWA), Virginia DOT (Hampton Roads Bridge-Tunnel), California High-Speed Rail Authority.
+            <div class="tcard">
+              <span class="tcard-badge" style="color: var(--optical);">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M12 2a10 10 0 0 0-10 10c0 5.25 7 10 10 10s10-4.75 10-10a10 10 0 0 0-10-10z"></path></svg>
+                Sentinel-2 STAC Pass (T2)
+              </span>
+              <div class="t">Zero linear concrete reflectance detected.</div>
+              <div class="m">NDWI = 0.62 (open water surface intact across full span width).</div>
             </div>
-            <div class="jur-foot">
-              <span>2 Active Mega-Projects</span>
-              <span class="jur-link">View Portfolio &rarr;</span>
-            </div>
-          </div>
-
-          <div class="jurisdiction-card" onclick="openRegistryWithRegion('RU')">
-            <div class="jur-head">
-              <span class="jur-flag">🇷🇺</span>
-              <span class="jur-name">Russian Federation</span>
-            </div>
-            <div class="jur-body">
-              Rosavtodor Federal Road Agency, RusHydro Boguchanskaya Dam, Siberian transit corridors and strait crossings.
-            </div>
-            <div class="jur-foot">
-              <span>2 Active Projects</span>
-              <span class="jur-link">View Portfolio &rarr;</span>
-            </div>
-          </div>
-
-          <div class="jurisdiction-card" onclick="openRegistryWithRegion('GLOBAL')">
-            <div class="jur-head">
-              <span class="jur-flag">🌐</span>
-              <span class="jur-name">Multilateral / Global</span>
-            </div>
-            <div class="jur-body">
-              World Bank Infrastructure, Asian Infrastructure Investment Bank, Padma Multipurpose Bridge & cross-border arterial networks.
-            </div>
-            <div class="jur-foot">
-              <span>1 Active Benchmark</span>
-              <span class="jur-link">View Portfolio &rarr;</span>
+            <div class="tcard">
+              <span class="tcard-badge" style="color: var(--found);">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                TenderWatch Verdict
+              </span>
+              <div class="t">DISCREPANCY FLAGGED · 0.94 Confidence</div>
+              <div class="m">Evidentiary dossier locked with SHA-256 provenance hash.</div>
             </div>
           </div>
         </div>
+
+        <!-- How it Works: 4 Sequential Steps -->
+        <div class="landing-pad">
+          <div class="section-tag">ENGINEERING PROTOCOL</div>
+          <h2>Four steps from portal tender to forensic proof.</h2>
+          <div class="how-cols">
+            <div class="how-panel" id="landing-how-panel">
+              <div style="font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: #8bb6e8; margin-bottom: 12px; letter-spacing: 0.08em;">
+                LIVE AUDIT PIPELINE INSPECTION
+              </div>
+              <div style="background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 8px;">
+                  <span style="font-size: 0.82rem; font-weight: 600;">Ingestion Engine</span>
+                  <span style="color: var(--status-consistent); font-size: 0.7rem; font-family: monospace;">ACTIVE · CPPP / GeM</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 8px;">
+                  <span style="font-size: 0.82rem; font-weight: 600;">STAC Provider</span>
+                  <span style="color: #6B9FD4; font-size: 0.7rem; font-family: monospace;">Copernicus Sentinel-2 L2A</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 8px;">
+                  <span style="font-size: 0.82rem; font-weight: 600;">Neural Ranker</span>
+                  <span style="color: #d9e2ec; font-size: 0.7rem; font-family: monospace;">ResNet-18 + Physics Topo Gate</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <span style="font-size: 0.82rem; font-weight: 600;">Anti-Poisoning Guard</span>
+                  <span style="color: #4A8C6F; font-size: 0.7rem; font-family: monospace;">Strict &ge;0.90 Score Gate</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="how-steps">
+              <div class="how-step">
+                <div class="how-num">1</div>
+                <h3>Ingest Tender Documents</h3>
+                <p>
+                  Scrapes procurement notices from national portals (CPPP, GeM, SAM.gov, Roszakupki). Extracts GPS coordinates, construction deadlines, asset classification, and scope boundaries using local Ollama.
+                </p>
+              </div>
+              <div class="how-step">
+                <div class="how-num">2</div>
+                <h3>Acquire Multi-Epoch STAC Passes</h3>
+                <p>
+                  Queries Copernicus Sentinel-2 STAC archives for cloudless passes (&lt;10% cloud cover) across T0 baseline (pre-work), T1 midpoint, and T2 post-completion dates.
+                </p>
+              </div>
+              <div class="how-step">
+                <div class="how-num">3</div>
+                <h3>Deep Spatial + Physics Gating</h3>
+                <p>
+                  ResNet-18 neural model extracts linear structure embeddings, while hydrological (NDWI) and vegetative (NDVI) physics filters isolate genuine concrete spans from sandbanks and silt.
+                </p>
+              </div>
+              <div class="how-step">
+                <div class="how-num">4</div>
+                <h3>Cryptographic Audit Verdict</h3>
+                <p>
+                  Produces defensible audit verdicts (Consistent, Inconclusive, Potential Mismatch) with full spectral evidence chains and SHA-256 integrity signatures for ombudsmen.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive Compare Slider -->
+        <div class="landing-compare">
+          <div class="compare-head">
+            <div>
+              <div class="section-tag">INTERACTIVE ORBITAL STUDIO</div>
+              <h2>T0 Baseline vs T2 Completion</h2>
+            </div>
+            <p>
+              Drag the forensic slider to inspect the Chenab arch span construction against the pre-construction mountain river valley.
+            </p>
+          </div>
+
+          <div class="landing-cmp-box" id="landing-cmp-box">
+            <div class="landing-cmp-layer" id="cmpBefore"></div>
+            <div class="landing-cmp-layer landing-cmp-after" id="cmpAfter"></div>
+            <span class="landing-cmp-tag l">T0: PRE-CONSTRUCTION (APR 2018)</span>
+            <span class="landing-cmp-tag r">T2: COMMISSIONED (MAY 2024)</span>
+            <div class="landing-cmp-handle">
+              <div class="landing-cmp-grip">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline><polyline points="9 6 15 12 9 18"></polyline></svg>
+              </div>
+            </div>
+            <input type="range" min="0" max="100" value="50" class="landing-cmp-input" id="landing-cmp-range" aria-label="Compare slider" />
+          </div>
+        </div>
+
+        <!-- Four Verdict Categories Grid -->
+        <div class="landing-pad">
+          <div class="section-tag">VERDICT TAXONOMY</div>
+          <h2>Clear, auditable classifications.</h2>
+          <div class="landing-vgrid">
+            <div class="landing-vc" style="--c: var(--found);">
+              <div class="ic" style="background: var(--found-bg); color: var(--found);">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
+              </div>
+              <h3>CONSISTENT</h3>
+              <p>Orbital reflectance signatures match tender specifications within the geo-fenced tolerance buffer (&ge;0.80 neural score).</p>
+            </div>
+
+            <div class="landing-vc" style="--c: var(--none);">
+              <div class="ic" style="background: var(--none-bg); color: var(--none);">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>
+              </div>
+              <h3>POTENTIAL MISMATCH</h3>
+              <p>Completion deadline lapsed, yet baseline spectral conditions remain unaltered across the corridor (&le;0.40 neural score).</p>
+            </div>
+
+            <div class="landing-vc" style="--c: var(--amb);">
+              <div class="ic" style="background: var(--amb-bg); color: var(--amb);">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+              </div>
+              <h3>INCONCLUSIVE</h3>
+              <p>Partial earthwork or ambiguous spectral signals require human auditor intervention or sub-meter commercial tasking.</p>
+            </div>
+
+            <div class="landing-vc" style="--c: var(--insuf);">
+              <div class="ic" style="background: var(--insuf-bg); color: var(--insuf);">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path></svg>
+              </div>
+              <h3>INSUFFICIENT DATA</h3>
+              <p>Persistent monsoon cloud cover or pending satellite orbital overpass passes preclude rigorous statistical validation.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Regional Coverage Quick Navigator -->
+        <div class="landing-pad" style="padding-top: 0;">
+          <div class="section-tag">GLOBAL JURISDICTIONS</div>
+          <h2>Monitored Sovereign Portfolios</h2>
+          <div class="jurisdiction-grid" style="margin-top: 24px;">
+            <div class="jurisdiction-card" onclick="openRegistryWithRegion('IN')">
+              <div class="jur-head">
+                <span class="jur-flag">🇮🇳</span>
+                <span class="jur-name">India (Bharat)</span>
+              </div>
+              <div class="jur-body">
+                NHAI highways, Northern Railway USBRL mega-bridges, Rewa & Bhadla solar parks, SJVN Hydroelectric.
+              </div>
+              <div class="jur-foot">
+                <span>5 Benchmarks</span>
+                <span class="jur-link">View Portfolio &rarr;</span>
+              </div>
+            </div>
+
+            <div class="jurisdiction-card" onclick="openRegistryWithRegion('US')">
+              <div class="jur-head">
+                <span class="jur-flag">🇺🇸</span>
+                <span class="jur-name">United States</span>
+              </div>
+              <div class="jur-body">
+                FHWA infrastructure, Virginia DOT Hampton Roads Bridge-Tunnel, California High-Speed Rail.
+              </div>
+              <div class="jur-foot">
+                <span>2 Mega-Projects</span>
+                <span class="jur-link">View Portfolio &rarr;</span>
+              </div>
+            </div>
+
+            <div class="jurisdiction-card" onclick="openRegistryWithRegion('RU')">
+              <div class="jur-head">
+                <span class="jur-flag">🇷🇺</span>
+                <span class="jur-name">Russian Federation</span>
+              </div>
+              <div class="jur-body">
+                Rosavtodor Federal Road Agency, RusHydro Boguchanskaya Dam, Siberian transit corridors.
+              </div>
+              <div class="jur-foot">
+                <span>2 Mega-Projects</span>
+                <span class="jur-link">View Portfolio &rarr;</span>
+              </div>
+            </div>
+
+            <div class="jurisdiction-card" onclick="openRegistryWithRegion('GLOBAL')">
+              <div class="jur-head">
+                <span class="jur-flag">🌐</span>
+                <span class="jur-name">Multilateral / Global</span>
+              </div>
+              <div class="jur-body">
+                World Bank & Asian Infrastructure Investment Bank cross-border transport arterial corridors.
+              </div>
+              <div class="jur-foot">
+                <span>1 Benchmark</span>
+                <span class="jur-link">View Portfolio &rarr;</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Honest Limits Section -->
+        <div class="landing-limits">
+          <div class="section-tag" style="color: var(--ice);">HONEST LIMITS</div>
+          <h2>What TenderWatch cannot and does not do.</h2>
+          <div class="limits-rows">
+            <div class="limit-row">
+              <h3>Cloud and Weather Obstruction</h3>
+              <p>Optical Sentinel-2 is blinded by persistent monsoon clouds. We fallback to Sentinel-1 C-band synthetic aperture radar (SAR), but SAR has lower spatial detail for complex concrete lattice structures.</p>
+            </div>
+            <div class="limit-row">
+              <h3>Interior & Subterranean Construction</h3>
+              <p>Satellites observe Earth's exterior surface. They cannot inspect subway tunnel interiors, foundation rebar diameter, or concrete compressive strength.</p>
+            </div>
+            <div class="limit-row">
+              <h3>Legal Admissibility Protocol</h3>
+              <p>TenderWatch generates an evidentiary dossier for anti-corruption ombudsmen (CAG / CVC / GAO). It does not issue judicial verdicts or substitute on-site structural engineering inspections.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Run & CLI Box -->
+        <div class="landing-run">
+          <div class="run-grid">
+            <div>
+              <div class="section-tag">DEVELOPER & DEVOPS</div>
+              <h2>Open architecture. Auditable from CLI to Cloud.</h2>
+              <p class="run-lede">
+                Run single-tender audits directly from your terminal or orchestrate automated daily portfolio scans via cron.
+              </p>
+              <div style="margin-top: 24px; display: flex; gap: 12px;">
+                <button class="btn-sleek solid" onclick="switchAppView('discovery')">Open Web GIS Console &rarr;</button>
+              </div>
+            </div>
+
+            <div class="code-terminal">
+              <button onclick="copyCliCommand()">Copy</button>
+              <code><span class="c"># Clone and run verification CLI</span>
+git clone https://github.com/tenderwatch/tenderwatch.git
+cd tenderwatch
+pip install -r requirements.txt
+
+<span class="c"># Run forensic audit on USBRL Chenab Bridge</span>
+python -m packages.cv.tender_contextual_matcher \
+  --tender-id "USBRL-CHENAB-2024-001" \
+  --mode "resnet18-physics" \
+  --export-dossier ./dossier.json</code>
+            </div>
+          </div>
+        </div>
+
       </div>
     </div>
   </section>
