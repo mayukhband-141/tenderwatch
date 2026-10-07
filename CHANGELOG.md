@@ -5,6 +5,24 @@ Format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [0.11.0] - 2026-10-07
+
+### Added — Comprehensive Re-pin Fallback Engine & Neural Anti-Poisoning Guardrails
+- **Spatial Out-of-Bounds Protection** (`apps/api/main.py`, `apps/web/static/app.js`):
+  - Prevents accidental pin dragging beyond project borders (rejects offsets > 25.0 km without explicit force flag).
+  - Automatically resets marker coordinates on the Leaflet map and alerts user via telemetry strip.
+- **Environmental Physics Pre-Screening & Score Degradation Detection**:
+  - Automatically scans landcover at user-dragged coordinates (e.g. checks NDWI water proxy vs NDVI vegetation proxy for dams).
+  - Detects if verification confidence degrades significantly or if landcover is incompatible, alerting the user with an active fallback recommendation.
+- **1-Click Rollback / Revert Pin Engine**:
+  - Added `POST /api/tenders/{id}/revert-pin`: preserves historical coordinates and immediately restores original or previous valid coordinates, re-running verification pipeline.
+  - Added 1-click **"↺ Revert Pin"** interactive button in the dashboard telemetry HUD.
+- **Neural Model Anti-Poisoning Protection**:
+  - Prevents corrupting PyTorch neural network weights on inaccurate user pin drags.
+  - Enforces confidence gate: online backpropagation gradient updates are **only** executed if verification confidence is >= 65% and physical landcover matches the infrastructure type.
+
+---
+
 ## [0.10.0] - 2026-10-07
 
 ### Added — PyTorch Spatial-Structural Neural Model, Physics Gating & Colab Training Pipeline

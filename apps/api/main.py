@@ -326,11 +326,20 @@ def smart_snap_tender(tender_id: int, db: Session = Depends(get_db)):
         }
 
 @app.post("/api/tenders/{tender_id}/repin")
-def repin_tender(tender_id: int, lat: float, lon: float, db: Session = Depends(get_db)):
+def repin_tender(
+    tender_id: int,
+    lat: float,
+    lon: float,
+    force: bool = False,
+    db: Session = Depends(get_db)
+):
     """
-    Allows user to drag the pin anywhere on the satellite map,
-    instantly re-centering verification coordinates, re-running multimodal verification,
-    and recording the recalibration into the adaptive structural memory engine.
+    Allows user to drag the pin on the satellite map with comprehensive fallback guardrails:
+    1. Out-of-bounds rejection (if dragged > 25 km from tender district without force=true).
+    2. Environmental pre-screening (flags incompatible landcover, e.g. dry vegetation for dams).
+    3. Degradation detection (notifies user if new position drops verification confidence).
+    4. Anti-poisoning neural guard: only fine-tunes model weights if new position achieves confidence >= 0.65.
+    5. Rollback state preservation for 1-click revert.
     """
     tender = db.query(Tender).filter(Tender.id == tender_id).first()
     if not tender:
@@ -342,6 +351,32 @@ def repin_tender(tender_id: int, lat: float, lon: float, db: Session = Depends(g
     loc = tender.locations[0] if tender.locations else None
     old_coords = (loc.lat, loc.lon) if loc else (lat, lon)
 
+    # 1. Out-of-bounds check (Guard against wild misclicks or dragging across state borders)
+    from packages.geo.smart_pinning import haversine_distance_meters
+    orig_seed = [loc.lat, loc.lon] if loc else [lat, lon]
+    seed_coords = None
+    if loc and loc.coordinates_geojson and isinstance(loc.coordinates_geojson, dict):
+        seed = loc.coordinates_geojson.get("seed_coords")
+        if seed and len(seed) == 2:
+            orig_seed = [seed[1], seed[0]] # [lat, lon]
+            seed_coords = seed
+    if not seed_coords:
+        seed_coords = [orig_seed[1], orig_seed[0]]
+
+    dist_meters = haversine_distance_meters(orig_seed[0], orig_seed[1], lat, lon)
+    offset_km = dist_meters / 1000.0
+
+    if offset_km > 25.0 and not force:
+        return {
+            "tender_id": tender_id,
+            "status": "rejected_out_of_bounds",
+            "reason": f"Dragged pin is {offset_km:.1f} km from tender district (safety limit: 25 km). Pin returned to original search area.",
+            "offset_km": round(offset_km, 2),
+            "coords": [loc.lat, loc.lon] if loc else [lat, lon],
+            "fallback_available": True
+        }
+
+    # Record previous coordinates for 1-click fallback
     if not loc:
         loc = Location(tender_id=tender.id, lat=lat, lon=lon, source="user_pin")
         db.add(loc)
@@ -350,16 +385,48 @@ def repin_tender(tender_id: int, lat: float, lon: float, db: Session = Depends(g
         loc.lon = lon
         loc.source = "user_repin"
         loc.resolution_method = f"User dragged pin to ({lat:.5f}, {lon:.5f})"
+
+    loc.coordinates_geojson = {
+        "type": "Point",
+        "coordinates": [lon, lat],
+        "previous_coords": [old_coords[1], old_coords[0]],
+        "seed_coords": seed_coords
+    }
     db.commit()
 
-    # Re-run verification at new location
-    new_run = VerificationRun(tender_id=tender.id, status="pending", pipeline_version="0.7.0")
+    # Retrieve prior completed verification run for degradation comparison
+    last_completed = db.query(VerificationRun).filter(
+        VerificationRun.tender_id == tender_id,
+        VerificationRun.status == "completed"
+    ).order_by(VerificationRun.id.desc()).first()
+    prev_score = last_completed.overall_score if last_completed else 0.50
+
+    # 2. Environmental physics pre-screening on satellite patch
+    env_warning = None
+    from packages.geo.satellite_tile_fetcher import fetch_real_satellite_patch
+    pos_patch = fetch_real_satellite_patch(lat=lat, lon=lon, zoom=16, width=256, height=256)
+    if pos_patch and proj_type in ("dam", "barrage"):
+        try:
+            from packages.cv.structural_neural_model import extract_environmental_indices
+            env_idx = extract_environmental_indices(pos_patch)
+            ndwi_val = float(env_idx[0])
+            ndvi_val = float(env_idx[1])
+            if ndwi_val < -0.10 and ndvi_val > 0.12:
+                env_warning = f"Site shows dry inland vegetation (NDVI: {ndvi_val:.2f}, NDWI: {ndwi_val:.2f}) with zero water presence. Incompatible with dam claim."
+        except Exception as e_env:
+            logger.warning("Env pre-screening error: %s", e_env)
+
+    # 3. Execute forensic verification pipeline at new position
+    new_run = VerificationRun(tender_id=tender.id, status="pending", pipeline_version="0.10.0")
     db.add(new_run)
     db.commit()
     run_verification_pipeline(tender.id, new_run.id)
     db.refresh(new_run)
 
-    # Adaptive learning recalibration
+    new_score = new_run.overall_score or 0.0
+    score_degraded = (new_score < (prev_score - 0.15)) or (new_score < 0.45) or (env_warning is not None)
+
+    # 4. Adaptive structural memory update
     from packages.cv.structural_memory import structural_memory
     adaptive_info = structural_memory.record_user_recalibration(
         tender_id=tender.id,
@@ -367,38 +434,101 @@ def repin_tender(tender_id: int, lat: float, lon: float, db: Session = Depends(g
         tender_title=tender.title,
         original_coords=old_coords,
         corrected_coords=(lat, lon),
-        gemini_detection={"structure_detected": (new_run.overall_score or 0) >= 0.70}
+        gemini_detection={"structure_detected": new_score >= 0.70}
     )
 
-    # Online PyTorch Neural Network gradient fine-tuning step
-    try:
-        from packages.cv.structural_neural_model import structural_ranker
-        from packages.geo.satellite_tile_fetcher import fetch_real_satellite_patch
-        pos_patch = fetch_real_satellite_patch(lat=lat, lon=lon, zoom=16, width=256, height=256)
-        neg_patch = fetch_real_satellite_patch(lat=old_coords[0], lon=old_coords[1], zoom=16, width=256, height=256) if old_coords else None
-        class_map = {
-            "dam": "dam_barrage",
-            "barrage": "dam_barrage",
-            "bridge": "steel_arch_bridge" if "arch" in tender.title.lower() else "girder_viaduct",
-            "solar_farm": "solar_farm",
-        }
-        target_class = class_map.get(proj_type.lower(), "girder_viaduct")
-        if pos_patch:
-            loss_val = structural_ranker.fine_tune_step(pos_patch, target_class, negative_img=neg_patch)
-            if adaptive_info:
-                adaptive_info["neural_gradient_loss"] = round(loss_val, 4)
-    except Exception as e_ft:
-        logger.warning("Online neural fine-tune error: %s", e_ft)
+    # 5. Anti-Poisoning Neural Guard: Only fine-tune model if new pin is verified with confidence >= 0.65
+    fine_tuned = False
+    loss_val = None
+    if new_score >= 0.65 and not env_warning and new_run.verdict in ("CONSISTENT", "LIKELY CONSISTENT"):
+        try:
+            from packages.cv.structural_neural_model import structural_ranker
+            neg_patch = fetch_real_satellite_patch(lat=old_coords[0], lon=old_coords[1], zoom=16, width=256, height=256) if old_coords else None
+            class_map = {
+                "dam": "dam_barrage",
+                "barrage": "dam_barrage",
+                "bridge": "steel_arch_bridge" if "arch" in tender.title.lower() else "girder_viaduct",
+                "solar_farm": "solar_farm",
+            }
+            target_class = class_map.get(proj_type.lower(), "girder_viaduct")
+            if pos_patch:
+                loss_val = structural_ranker.fine_tune_step(pos_patch, target_class, negative_img=neg_patch)
+                fine_tuned = True
+                if adaptive_info:
+                    adaptive_info["neural_gradient_loss"] = round(loss_val, 4)
+                logger.info("[NeuralGuard] Fine-tune completed: loss=%.4f (target=%s)", loss_val, target_class)
+        except Exception as e_ft:
+            logger.warning("Online neural fine-tune error: %s", e_ft)
+    else:
+        logger.info(
+            "[NeuralGuard] Skipped neural gradient update: repin score (%.2f) below confidence threshold 0.65 or env warning present to prevent poisoning",
+            new_score
+        )
 
     return {
         "tender_id": tender_id,
         "status": "repinned",
         "coords": [lat, lon],
+        "previous_coords": [old_coords[0], old_coords[1]],
         "new_scores": {
             "overall_score": new_run.overall_score,
             "verdict": new_run.verdict
         },
+        "previous_score": prev_score,
+        "score_degraded": score_degraded,
+        "environmental_warning": env_warning,
+        "fallback_available": True,
+        "fine_tuned": fine_tuned,
         "adaptive_learning": adaptive_info
+    }
+
+@app.post("/api/tenders/{tender_id}/revert-pin")
+def revert_pin(tender_id: int, db: Session = Depends(get_db)):
+    """
+    Rollback action: Reverts coordinates to the previous valid position or original seed coordinates.
+    """
+    tender = db.query(Tender).filter(Tender.id == tender_id).first()
+    if not tender:
+        raise HTTPException(status_code=404, detail="Tender not found")
+    loc = tender.locations[0] if tender.locations else None
+    if not loc:
+        raise HTTPException(status_code=400, detail="No location recorded")
+
+    restore_coords = None
+    if loc.coordinates_geojson and isinstance(loc.coordinates_geojson, dict):
+        prev = loc.coordinates_geojson.get("previous_coords")
+        seed = loc.coordinates_geojson.get("seed_coords")
+        if prev and len(prev) == 2:
+            restore_coords = [prev[1], prev[0]] # [lat, lon]
+        elif seed and len(seed) == 2:
+            restore_coords = [seed[1], seed[0]]
+
+    if not restore_coords:
+        restore_coords = [loc.lat, loc.lon]
+
+    old_lat, old_lon = loc.lat, loc.lon
+    loc.lat = restore_coords[0]
+    loc.lon = restore_coords[1]
+    loc.source = "revert_fallback"
+    loc.resolution_method = f"Reverted coordinates from ({old_lat:.5f}, {old_lon:.5f}) to ({restore_coords[0]:.5f}, {restore_coords[1]:.5f})"
+    db.commit()
+
+    # Re-run verification at reverted location
+    new_run = VerificationRun(tender_id=tender.id, status="pending", pipeline_version="0.10.0")
+    db.add(new_run)
+    db.commit()
+    run_verification_pipeline(tender.id, new_run.id)
+    db.refresh(new_run)
+
+    return {
+        "tender_id": tender_id,
+        "status": "reverted",
+        "coords": [loc.lat, loc.lon],
+        "new_scores": {
+            "overall_score": new_run.overall_score,
+            "verdict": new_run.verdict
+        },
+        "message": f"Successfully reverted to previous coordinates ({loc.lat:.4f}°N, {loc.lon:.4f}°E)"
     }
 
 @app.get("/api/memory/structural")

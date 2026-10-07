@@ -880,13 +880,25 @@ async function triggerSmartSnap() {
   }
 }
 
-// Human Dragged Re-pinning & Adaptive Recalibration
+// Human Dragged Re-pinning & Adaptive Recalibration with Fallback
 async function repinTender(lat, lon) {
   if (!currentTender) return;
 
   try {
     const res = await fetch(`/api/tenders/${currentTender.id}/repin?lat=${lat}&lon=${lon}`, { method: 'POST' });
     const data = await res.json();
+
+    // Check if rejected out of bounds
+    if (data.status === 'rejected_out_of_bounds') {
+      if (markerLayer && data.coords) {
+        markerLayer.setLatLng(data.coords);
+      }
+      const noteEl = document.getElementById('snap-offset-telemetry');
+      if (noteEl) {
+        noteEl.innerHTML = `<span style="color: var(--status-mismatch); font-weight: 700;">OUT OF BOUNDS (+${data.offset_km} KM)</span>: ${data.reason}`;
+      }
+      return;
+    }
 
     const tRes = await fetch(`/api/tenders/${currentTender.id}`);
     currentTender = await tRes.json();
@@ -898,21 +910,64 @@ async function repinTender(lat, lon) {
 
     const noteEl = document.getElementById('snap-offset-telemetry');
     if (noteEl) {
-      const a = data.adaptive_learning;
-      if (a) {
-        const feats = (a.emergent_features || []).slice(0, 2).join(', ').toUpperCase();
-        noteEl.innerHTML = `<span style="color: var(--status-consistent); font-weight: 700;">ADAPTIVE CALIBRATION (+${a.offset_km} KM)</span>: ${a.environmental_shift.toUpperCase()} | FEATURES: ${feats}`;
+      if (data.score_degraded || data.environmental_warning) {
+        const pct = data.new_scores?.overall_score ? Math.round(data.new_scores.overall_score * 100) : 0;
+        const warnText = data.environmental_warning || `Score dropped to ${pct}%. Inconclusive structure.`;
+        noteEl.innerHTML = `
+          <span style="color: var(--status-inconclusive); font-weight: 700;">LOW COMPATIBILITY (${pct}%)</span>: ${warnText}
+          <button class="btn" style="padding: 2px 8px; font-size: 0.62rem; margin-left: 8px; background: #2a3548; color: #EDF0F5; border: 1px solid var(--border-subtle); cursor: pointer;" onclick="triggerRevertPin()">↺ Revert Pin</button>
+        `;
       } else {
-        noteEl.innerHTML = `RE-PINNED TO [${lat.toFixed(4)}°N, ${lon.toFixed(4)}°E]`;
+        const a = data.adaptive_learning;
+        if (a) {
+          const feats = (a.emergent_features || []).slice(0, 2).join(', ').toUpperCase();
+          noteEl.innerHTML = `<span style="color: var(--status-consistent); font-weight: 700;">ADAPTIVE CALIBRATION (+${a.offset_km} KM)</span>: ${a.environmental_shift.toUpperCase()} | FEATURES: ${feats}`;
+        } else {
+          noteEl.innerHTML = `RE-PINNED TO [${lat.toFixed(4)}°N, ${lon.toFixed(4)}°E]`;
+        }
       }
     }
 
     const specSnap = document.getElementById('spec-snap');
-    if (specSnap && data.adaptive_learning) {
-      specSnap.textContent = `CALIBRATED (+${data.adaptive_learning.offset_km} KM)`;
+    if (specSnap) {
+      if (data.score_degraded) {
+        specSnap.innerHTML = `<span style="color: var(--status-inconclusive);">FALLBACK PENDING</span>`;
+      } else if (data.adaptive_learning) {
+        specSnap.textContent = `CALIBRATED (+${data.adaptive_learning.offset_km} KM)`;
+      }
     }
   } catch (err) {
     console.error("Repin error:", err);
+  }
+}
+
+// Rollback / Revert Pin Action
+async function triggerRevertPin() {
+  if (!currentTender) return;
+  try {
+    const res = await fetch(`/api/tenders/${currentTender.id}/revert-pin`, { method: 'POST' });
+    const data = await res.json();
+    if (data.status === 'reverted') {
+      const tRes = await fetch(`/api/tenders/${currentTender.id}`);
+      currentTender = await tRes.json();
+      const idx = tenders.findIndex(t => t.id === currentTender.id);
+      if (idx !== -1) tenders[idx] = currentTender;
+
+      if (markerLayer && data.coords) {
+        markerLayer.setLatLng(data.coords);
+        map.flyTo(data.coords, 15, { duration: 0.8 });
+      }
+
+      refreshSatelliteImages(currentTender.id);
+      await fetchVerification(currentTender.id);
+
+      const noteEl = document.getElementById('snap-offset-telemetry');
+      if (noteEl) {
+        noteEl.innerHTML = `<span style="color: var(--status-consistent); font-weight: 700;">REVERTED</span>: ${data.message}`;
+      }
+    }
+  } catch (err) {
+    console.error("Revert pin error:", err);
   }
 }
 
