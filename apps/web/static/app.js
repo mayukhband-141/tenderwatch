@@ -1479,146 +1479,435 @@ async function submitFileTender() {
   }
 }
 
-// Procedural Terrain & Interactive Comparison for Landing Page
-function generateValleyTerrainSVG(hasBridge) {
-  const bridgeElement = hasBridge ? `
-    <!-- Chenab Rail Arch Bridge Structure -->
-    <g class="bridge-structure" filter="drop-shadow(0 6px 12px rgba(0,0,0,0.5))">
-      <!-- Shadow on river canyon below -->
-      <path d="M 520 280 Q 600 320 680 340" stroke="rgba(10,20,30,0.4)" stroke-width="8" fill="none" stroke-linecap="round"/>
-      <!-- Main Steel Arch Ribs -->
-      <path d="M 500 240 Q 600 370 700 390" stroke="#b0c8dc" stroke-width="4.5" fill="none"/>
-      <path d="M 505 245 Q 600 365 695 385" stroke="#486581" stroke-width="2" fill="none"/>
-      <!-- Vertical Spandrel Columns -->
-      <line x1="530" y1="262" x2="530" y2="295" stroke="#9fb3c8" stroke-width="2"/>
-      <line x1="560" y1="285" x2="560" y2="335" stroke="#9fb3c8" stroke-width="2"/>
-      <line x1="600" y1="305" x2="600" y2="368" stroke="#9fb3c8" stroke-width="2.5"/>
-      <line x1="640" y1="322" x2="640" y2="378" stroke="#9fb3c8" stroke-width="2"/>
-      <line x1="670" y1="337" x2="670" y2="385" stroke="#9fb3c8" stroke-width="2"/>
-      <!-- Continuous Concrete Deck & Track Line -->
-      <path d="M 440 220 L 760 380" stroke="#f0f4f8" stroke-width="7" stroke-linecap="round"/>
-      <path d="M 440 220 L 760 380" stroke="#627d98" stroke-width="2" stroke-linecap="round"/>
-      <!-- Pylon Abutments on Mountain Faces -->
-      <rect x="430" y="210" width="16" height="26" fill="#829ab1" rx="2" transform="rotate(26 438 223)"/>
-      <rect x="752" y="370" width="16" height="26" fill="#829ab1" rx="2" transform="rotate(26 760 383)"/>
-      <!-- Radar / Optical Detection Reticle Rings -->
-      <circle cx="600" cy="300" r="18" stroke="#00e699" stroke-width="1.5" stroke-dasharray="3,3" fill="none"/>
-      <circle cx="600" cy="300" r="4" fill="#00e699"/>
-      <text x="625" y="305" fill="#00e699" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="bold">CONFIRMED (0.94)</text>
-    </g>
-  ` : `
-    <!-- Pre-Construction Gorge Annotation -->
-    <g class="pre-construction-annot">
-      <circle cx="600" cy="300" r="22" stroke="#e06c75" stroke-width="1.5" stroke-dasharray="4,3" fill="none"/>
-      <line x1="585" y1="285" x2="615" y2="315" stroke="#e06c75" stroke-width="1.5"/>
-      <line x1="615" y1="285" x2="585" y2="315" stroke="#e06c75" stroke-width="1.5"/>
-      <text x="630" y="305" fill="#e06c75" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="bold">NO STRUCTURE</text>
-    </g>
-  `;
+// =========================================================================
+// Full Pinned Descent Hero & Parallax System
+// =========================================================================
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  return `
-    <svg viewBox="0 0 1200 675" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
-      <defs>
-        <linearGradient id="skyGrad_${hasBridge ? '1' : '0'}" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#192a3e"/>
-          <stop offset="100%" stop-color="#243b53"/>
-        </linearGradient>
-        <linearGradient id="riverGrad_${hasBridge ? '1' : '0'}" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#103a4c"/>
-          <stop offset="50%" stop-color="#1b536b"/>
-          <stop offset="100%" stop-color="#0d2b38"/>
-        </linearGradient>
-        <linearGradient id="slopeLeft_${hasBridge ? '1' : '0'}" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#2d4a3e"/>
-          <stop offset="50%" stop-color="#203a30"/>
-          <stop offset="100%" stop-color="#14261f"/>
-        </linearGradient>
-        <linearGradient id="slopeRight_${hasBridge ? '1' : '0'}" x1="1" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#3b5e4f"/>
-          <stop offset="60%" stop-color="#284438"/>
-          <stop offset="100%" stop-color="#182c24"/>
-        </linearGradient>
-      </defs>
-      <!-- Deep Valley Background -->
-      <rect width="1200" height="675" fill="url(#skyGrad_${hasBridge ? '1' : '0'})"/>
-      
-      <!-- Distant Ridge Contours -->
-      <path d="M 0 220 Q 250 140 500 180 T 1000 150 L 1200 190 L 1200 675 L 0 675 Z" fill="#1b2e3b" opacity="0.6"/>
-      <path d="M 0 290 Q 350 200 700 270 T 1200 240 L 1200 675 L 0 675 Z" fill="#1f3b33" opacity="0.7"/>
-
-      <!-- Chenab Gorge Meandering River (NDWI active water body) -->
-      <path d="M 320 0 Q 420 180 520 280 T 720 460 Q 840 560 980 675 L 850 675 Q 730 540 620 440 T 430 260 Q 340 160 240 0 Z" fill="url(#riverGrad_${hasBridge ? '1' : '0'})"/>
-      <path d="M 280 0 Q 380 170 475 270 T 670 450 Q 785 550 915 675" stroke="#337799" stroke-width="3" fill="none" opacity="0.4"/>
-
-      <!-- West Canyon Mountain Slopes -->
-      <path d="M 0 180 Q 200 260 380 340 T 520 675 L 0 675 Z" fill="url(#slopeLeft_${hasBridge ? '1' : '0'})"/>
-      <path d="M 0 260 Q 180 330 320 420 L 380 675 L 0 675 Z" fill="#1b3027"/>
-
-      <!-- East Canyon Mountain Slopes -->
-      <path d="M 1200 200 Q 1000 290 820 400 T 660 675 L 1200 675 Z" fill="url(#slopeRight_${hasBridge ? '1' : '0'})"/>
-      <path d="M 1200 310 Q 1020 410 880 500 L 780 675 L 1200 675 Z" fill="#172e23"/>
-
-      <!-- Forest Canopy & Rock Texture Grid -->
-      <circle cx="150" cy="380" r="18" fill="#193326" opacity="0.5"/>
-      <circle cx="210" cy="440" r="26" fill="#152b20" opacity="0.6"/>
-      <circle cx="980" cy="420" r="22" fill="#1f382a" opacity="0.5"/>
-      <circle cx="910" cy="510" r="30" fill="#162c21" opacity="0.6"/>
-
-      <!-- Elevation Contours (Topological Lines) -->
-      <path d="M 40 240 Q 220 310 390 380" stroke="rgba(191,227,255,0.12)" stroke-width="1.2" fill="none" stroke-dasharray="4,4"/>
-      <path d="M 20 320 Q 200 390 350 470" stroke="rgba(191,227,255,0.12)" stroke-width="1.2" fill="none" stroke-dasharray="4,4"/>
-      <path d="M 1160 270 Q 980 350 810 440" stroke="rgba(191,227,255,0.12)" stroke-width="1.2" fill="none" stroke-dasharray="4,4"/>
-
-      <!-- Bridge Or No Bridge Component -->
-      ${bridgeElement}
-
-      <!-- Grid Coordinate Overlay -->
-      <g stroke="rgba(255,255,255,0.06)" stroke-width="1">
-        <line x1="300" y1="0" x2="300" y2="675"/>
-        <line x1="600" y1="0" x2="600" y2="675"/>
-        <line x1="900" y1="0" x2="900" y2="675"/>
-        <line x1="0" y1="225" x2="1200" y2="225"/>
-        <line x1="0" y1="450" x2="1200" y2="450"/>
-      </g>
-    </svg>
-  `;
+function rng(seed) {
+  let s = (seed || 11) >>> 0;
+  return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
 }
 
-function updateLandingCompare(val) {
-  const box = document.getElementById('landing-cmp-box');
-  if (box) {
-    box.style.setProperty('--x', `${val}%`);
+// Procedural farmland, river, road, bridge, villages
+function terrainSVG(o) {
+  const p = o.prefix || 'h', built = !!o.built, R = rng(o.seed || 11), vb = o.vb || '0 0 1600 1000';
+  const G = ['#6f9a5e', '#7da566', '#5f8b57', '#8ab26c', '#6a9560'],
+        O = ['#c8a850', '#d6bb68', '#bf9b48', '#cdb36a'],
+        S = ['#a9774f', '#b98a5f', '#9d6c48', '#c29a6e'],
+        T = ['#cfc08a', '#c7b97f', '#d8cc9a'];
+  const groups = [G, G, G, O, O, S, T], rects = [];
+
+  (function split(x, y, w, h, d) {
+    const m = 80, cv = w >= m * 2, ch = h >= m * 2;
+    if ((!cv && !ch) || d > 7 || (d > 2 && R() < .16)) { rects.push([x, y, w, h]); return; }
+    const vertical = cv && (!ch || w > h * 1.1 || (w >= h * .9 && R() < .5)), t = .35 + R() * .3;
+    if (vertical) { split(x, y, w * t, h, d + 1); split(x + w * t, y, w * (1 - t), h, d + 1); }
+    else { split(x, y, w, h * t, d + 1); split(x, y + h * t, w, h * (1 - t), d + 1); }
+  })(-120, -120, 1840, 1240, 0);
+
+  let f = '';
+  rects.forEach(([x, y, w, h]) => {
+    const g = groups[Math.floor(R() * groups.length)],
+          c = g[Math.floor(R() * g.length)],
+          a = `x="${(x + 1.5).toFixed(1)}" y="${(y + 1.5).toFixed(1)}" width="${(w - 3).toFixed(1)}" height="${(h - 3).toFixed(1)}"`;
+    f += `<rect ${a} fill="${c}"/>`;
+    const q = R();
+    if (q < .55) f += `<rect ${a} fill="url(#${p}sv)" opacity=".5"/>`;
+    else if (q < .8) f += `<rect ${a} fill="url(#${p}sh)" opacity=".5"/>`;
+  });
+
+  const village = (cx, cy, n) => {
+    let s = `<ellipse cx="${cx}" cy="${cy}" rx="64" ry="46" fill="#c9b894" opacity=".75"/>`;
+    for (let i = 0; i < n; i++) {
+      const x = cx + (R() - .5) * 92, y = cy + (R() - .5) * 62, w = 9 + R() * 8, h = 7 + R() * 6;
+      s += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${R() < .5 ? '#b9a79a' : '#a8695a'}"/>`;
+      if (R() < .6) s += `<circle cx="${(x + w + 6).toFixed(1)}" cy="${(y + 4).toFixed(1)}" r="${(4 + R() * 4).toFixed(1)}" fill="#3f6a3b" opacity=".85"/>`;
+    }
+    return s;
+  };
+  f += village(300, 720, 16) + village(1250, 290, 14);
+
+  const river = 'M -160 610 C 200 650 420 440 640 500 L 960 500 C 1180 560 1400 420 1760 480';
+  f += `<path d="${river}" fill="none" stroke="#b6a377" stroke-width="50" opacity=".9"/><path d="${river}" fill="none" stroke="#2c7d88" stroke-width="34"/><path d="${river}" fill="none" stroke="#5fb0b4" stroke-width="10" opacity=".35"/>`;
+
+  const track = 'M -160 740 C 400 780 900 700 1760 760';
+  f += `<path d="${track}" fill="none" stroke="#8a7f66" stroke-width="9" opacity=".55"/><path d="${track}" fill="none" stroke="#d9d1bd" stroke-width="6"/>`;
+
+  const roads = built ? ['M 760 -120 C 790 150 800 300 800 480 L 800 520 C 800 700 830 850 860 1120']
+                      : ['M 760 -120 C 790 150 800 300 800 478', 'M 800 522 C 800 700 830 850 860 1120'];
+  roads.forEach((d) => { f += `<path d="${d}" fill="none" stroke="#8a7f66" stroke-width="13" opacity=".6"/><path d="${d}" fill="none" stroke="#d9d1bd" stroke-width="9"/>`; });
+
+  if (built) {
+    f += `<ellipse cx="800" cy="452" rx="34" ry="15" fill="#b9966b" opacity=".85"/><ellipse cx="800" cy="548" rx="34" ry="15" fill="#b9966b" opacity=".85"/>`;
+    f += `<rect x="830" y="548" width="64" height="40" rx="3" fill="#c9a27a" stroke="#9c7a56" stroke-width="1.2"/><rect x="840" y="558" width="14" height="9" fill="#e0a82e"/><rect x="862" y="566" width="18" height="10" fill="#e0a82e"/>`;
+    f += `<rect x="-9" y="-33" width="18" height="66" transform="translate(804 504)" fill="#1f5e68" opacity=".55"/>`;
+    f += `<g transform="translate(800 500)"><rect x="-9.5" y="-31" width="19" height="62" fill="#ebe8e0" stroke="#6b6a66" stroke-width="1.5"/><line x1="-6" y1="-31" x2="-6" y2="31" stroke="#a7a49b" stroke-width="1"/><line x1="6" y1="-31" x2="6" y2="31" stroke="#a7a49b" stroke-width="1"/></g>`;
+  }
+
+  let note = '';
+  if (o.note) {
+    const n = o.note, w = n.text.length * 7.4 + 22;
+    note = `<line x1="${n.x + w / 2}" y1="${n.y + 12}" x2="${n.px}" y2="${n.py}" stroke="#fff" stroke-width="1.6"/><circle cx="${n.px}" cy="${n.py}" r="4" fill="#fff"/>` +
+           `<rect x="${n.x}" y="${n.y}" width="${w}" height="24" rx="12" fill="#0a1022" opacity=".9"/><text x="${n.x + w / 2}" y="${n.y + 16}" text-anchor="middle" font-size="12.5" font-weight="500" fill="#eef1ec" font-family="'Schibsted Grotesk', system-ui, sans-serif">${n.text}</text>`;
+  }
+
+  return `<svg viewBox="${vb}" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${o.label || 'Simulated satellite view of farmland'}"><defs>` +
+    `<pattern id="${p}sv" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="2.4" height="7" fill="#000" opacity=".2"/></pattern>` +
+    `<pattern id="${p}sh" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="2.4" fill="#000" opacity=".2"/></pattern></defs>` +
+    `<rect x="-120" y="-120" width="1840" height="1240" fill="#4f7348"/>${f}${note}</svg>`;
+}
+
+// Hero State & Cloud Setup
+let heroCloudEls = [];
+let vw = window.innerWidth, vh = window.innerHeight, heroW = 0, heroDx = 0, heroDy = 0, heroRange = 1;
+const NICE_SCALES = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
+let landingParallaxActive = false;
+
+function initHeroCamera() {
+  const terr = document.getElementById('terrain');
+  if (terr && !terr.innerHTML.trim()) {
+    terr.innerHTML = terrainSVG({ prefix: 'h', built: false, label: 'Simulated aerial view of farmland with a river and a road that stops at its banks' });
+  }
+
+  const cloudsContainer = document.getElementById('clouds');
+  if (cloudsContainer && heroCloudEls.length === 0) {
+    const cloudDefs = [
+      [8, 14, 46, 26, .5, -60, -30, .85], [58, 6, 52, 30, 1.1, 90, -50, .9],
+      [74, 52, 44, 24, .7, 70, 60, .8], [14, 62, 56, 30, 1.4, -110, 80, .9],
+      [40, 38, 38, 20, 1.8, 20, -20, .8], [88, 20, 34, 20, 1.0, 120, -40, .75],
+      [30, 84, 48, 24, 1.6, -40, 120, .85], [52, 70, 32, 18, .9, 30, 60, .7],
+      [92, 78, 40, 22, 1.25, 80, 90, .8]
+    ];
+    heroCloudEls = cloudDefs.map(([x, y, w, h, d, cx, cy, o]) => {
+      const e = document.createElement('div');
+      e.className = 'cloud';
+      e.style.cssText = `left:${x}%;top:${y}%;width:${w}vmax;height:${h}vmax;margin:-${h / 2}vmax 0 0 -${w / 2}vmax`;
+      cloudsContainer.appendChild(e);
+      return { e, d, cx, cy, o };
+    });
+  }
+
+  // Drifting clouds in limits section
+  const limitClouds = document.getElementById('limitClouds');
+  if (limitClouds && limitClouds.children.length === 0) {
+    [[12, 30, 50, 24, .05], [60, 60, 56, 26, -.09], [88, 20, 40, 20, .12], [30, 85, 46, 20, -.04]].forEach(([x, y, w, h, sp]) => {
+      const e = document.createElement('div');
+      e.className = 'cloud';
+      e.dataset.speed = sp;
+      e.style.cssText = `left:${x}%;top:${y}%;width:${w}vmax;height:${h}vmax;margin:-${h / 2}vmax 0 0 -${w / 2}vmax;opacity:.28`;
+      limitClouds.appendChild(e);
+    });
+  }
+
+  // Topographic contour lines in idea section
+  const svgContours = document.getElementById('contours');
+  if (svgContours && !svgContours.innerHTML.trim()) {
+    const R = rng(5);
+    let out = '';
+    for (let i = 0; i < 15; i++) {
+      const r0 = 40 + i * 24, ph = [R() * 6, R() * 6, R() * 6], pts = [];
+      for (let a = 0; a < 360; a += 15) {
+        const t = a * Math.PI / 180,
+              r = r0 * (1 + .14 * Math.sin(2 * t + ph[0] + i * .2) + .08 * Math.sin(3 * t + ph[1]) + .05 * Math.sin(5 * t + ph[2]));
+        pts.push([400 + r * Math.cos(t) * 1.1, 400 + r * Math.sin(t)]);
+      }
+      let d = `M ${((pts[0][0] + pts[pts.length - 1][0]) / 2).toFixed(1)} ${((pts[0][1] + pts[pts.length - 1][1]) / 2).toFixed(1)}`;
+      for (let k = 0; k < pts.length; k++) {
+        const a = pts[k], b = pts[(k + 1) % pts.length];
+        d += ` Q ${a[0].toFixed(1)} ${a[1].toFixed(1)} ${((a[0] + b[0]) / 2).toFixed(1)} ${((a[1] + b[1]) / 2).toFixed(1)}`;
+      }
+      out += `<path d="${d} Z" fill="none" stroke="#121a1f" stroke-opacity="${(.1 - i * .004).toFixed(3)}" stroke-width="1.4"/>`;
+    }
+    svgContours.innerHTML = out;
+  }
+
+  layoutHero();
+  drawHero();
+  drawParallax();
+}
+
+function layoutHero() {
+  vw = window.innerWidth;
+  const vl = document.getElementById('view-landing');
+  vh = vl ? vl.clientHeight : window.innerHeight;
+  const mobile = vw <= 760;
+  heroDx = mobile ? 0 : vw * 0.2;
+  heroDy = mobile ? vh * 0.14 : 0;
+  heroW = Math.max((vw + 2 * Math.abs(heroDx)) * 1.06, (vh + 2 * Math.abs(heroDy)) * 1.6 * 1.06);
+
+  const terr = document.getElementById('terrain');
+  if (terr) {
+    terr.style.width = heroW + 'px';
+    terr.style.height = (heroW / 1.6) + 'px';
+    terr.style.margin = `${-heroW / 3.2}px 0 0 ${-heroW / 2}px`;
+  }
+
+  const reticle = document.getElementById('reticle');
+  if (reticle) {
+    reticle.style.left = (vw / 2 + heroDx) + 'px';
+    reticle.style.top = (vh / 2 + heroDy) + 'px';
+  }
+
+  const hero = document.getElementById('top');
+  heroRange = Math.max(1, (hero ? hero.offsetHeight : 3 * vh) - vh);
+
+  const card = document.getElementById('card');
+  if (card) {
+    const cw = card.offsetWidth || 308;
+    if (mobile) {
+      card.style.left = '16px';
+      card.style.width = (vw - 32) + 'px';
+      card.style.top = '';
+      card.style.bottom = 'calc(9vh + 18px)';
+    } else {
+      card.style.width = '';
+      card.style.bottom = '';
+      card.style.left = clamp(vw / 2 + heroDx - cw / 2, 16, vw - cw - 16) + 'px';
+      card.style.top = (vh / 2 + heroDy + 128) + 'px';
+    }
   }
 }
 
-function initLandingPageGraphics() {
-  const heroTerrain = document.getElementById('landing-terrain');
-  if (heroTerrain && !heroTerrain.innerHTML.trim()) {
-    heroTerrain.innerHTML = generateValleyTerrainSVG(true);
+function getLandingScrollY() {
+  const vl = document.getElementById('view-landing');
+  if (vl && vl.scrollTop > 0) return vl.scrollTop;
+  return window.scrollY || document.documentElement.scrollTop || 0;
+}
+
+function drawHero() {
+  const y = getLandingScrollY();
+  const hp = reduceMotion ? 0 : clamp(y / heroRange);
+  const z = smooth(0.03, 0.9, hp), s = 1 + 2.9 * z;
+
+  const terr = document.getElementById('terrain');
+  if (terr) {
+    terr.style.transform = `translate3d(${heroDx}px,${heroDy}px,0) scale(${s})`;
   }
+
+  const A = document.getElementById('copyA');
+  const B = document.getElementById('copyB');
+  const mobile = vw <= 760;
+  const aOp = 1 - smooth(.1, .34, hp);
+  if (A) {
+    A.style.opacity = aOp;
+    A.style.transform = `translateY(${mobile ? 0 : -50}${mobile ? 'px' : '%'}) translateY(${-hp * 90}px)`;
+    A.style.visibility = aOp < .01 ? 'hidden' : '';
+  }
+
+  const bOp = smooth(.42, .6, hp) * (1 - smooth(.97, 1.2, hp));
+  if (B) {
+    B.style.opacity = bOp;
+    B.style.transform = `translateY(${mobile ? 0 : -50}${mobile ? 'px' : '%'}) translateY(${(1 - smooth(.42, .6, hp)) * 40}px)`;
+  }
+
+  const scrim = document.getElementById('scrim');
+  if (scrim) scrim.style.opacity = Math.max(aOp, bOp);
+
+  const cue = document.getElementById('cue');
+  if (cue) cue.style.opacity = 1 - smooth(0, .05, hp);
+
+  const sp = smooth(.03, .44, hp);
+  const scan = document.getElementById('scan');
+  if (scan) {
+    scan.style.transform = `translate3d(${lerp(-0.3, 1.15, sp) * vw}px,0,0) rotate(14deg)`;
+    scan.style.opacity = hp < .03 ? 0 : 1 - smooth(.4, .46, hp);
+  }
+
+  const cl = 1 - smooth(.18, .62, hp);
+  heroCloudEls.forEach(({ e, d, cx, cy, o }) => {
+    e.style.transform = `translate3d(${hp * cx * d}px,${hp * cy * d}px,0) scale(${1 + hp * d * 1.5})`;
+    e.style.opacity = o * clamp(cl * (1.25 - d * .12));
+  });
+
+  const haze = document.getElementById('haze');
+  if (haze) haze.style.opacity = 1 - .72 * smooth(0, .7, hp);
+
+  const rp = smooth(.56, .86, hp);
+  const rs = lerp(2.9, 1, rp);
+  const reticle = document.getElementById('reticle');
+  if (reticle) {
+    reticle.style.opacity = rp;
+    reticle.style.transform = `scale(${rs})`;
+  }
+
+  const cp = smooth(.82, .96, hp);
+  const card = document.getElementById('card');
+  if (card) {
+    card.style.opacity = cp;
+    card.style.transform = `translateY(${(1 - cp) * 18}px)`;
+  }
+
+  const sbBar = document.getElementById('sbBar');
+  const sbLabel = document.getElementById('sbLabel');
+  if (sbBar && sbLabel) {
+    const mpp = 4000 / (heroW * s);
+    let d = NICE_SCALES[0];
+    for (const n of NICE_SCALES) { d = n; if (n / mpp >= 70) break; }
+    sbBar.style.width = (d / mpp) + 'px';
+    sbLabel.textContent = d >= 1000 ? (d / 1000) + ' km' : d + ' m';
+  }
+}
+
+function drawParallax() {
+  if (reduceMotion) return;
+  const vl = document.getElementById('view-landing');
+  const viewH = vl ? vl.clientHeight : window.innerHeight;
+  const viewTop = vl ? vl.getBoundingClientRect().top : 0;
+  const mid = viewH / 2;
+
+  const px = document.querySelectorAll('[data-speed]');
+  px.forEach((el) => {
+    const r = el.getBoundingClientRect();
+    const relTop = r.top - viewTop;
+    if (relTop + r.height < -400 || relTop > viewH + 400) return;
+    const c = (relTop - (parseFloat(el.dataset.y) || 0)) + r.height / 2;
+    const off = -(c - mid) * parseFloat(el.dataset.speed);
+    el.dataset.y = off;
+    el.style.transform = `translate3d(0,${off.toFixed(1)}px,0)`;
+  });
+}
+
+// How-it-works figures & interactive panels
+function heatSVG() {
+  const R = rng(3), cols = 26, rows = 16, c = 14;
+  let s = '';
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const hot = x >= 9 && x <= 16 && y >= 5 && y <= 10,
+            v = hot ? 4.5 + R() * 2 : Math.abs((R() + R() + R() - 1.5) * 1.1);
+      const t = clamp(v / 6),
+            col = `rgb(${Math.round(lerp(38, 170, t))},${Math.round(lerp(40, 182, t))},${Math.round(lerp(46, 255, t))})`;
+      s += `<rect x="${x * c}" y="${y * c}" width="${c - 1}" height="${c - 1}" fill="${col}"/>`;
+    }
+  }
+  return `<svg viewBox="0 0 ${cols * c} ${rows * c}" style="width:100%;border-radius:8px" role="img" aria-label="Change map: cluster of squares changed strongly">${s}<rect x="${8.6 * c}" y="${4.6 * c}" width="${8.8 * c}" height="${6.8 * c}" rx="6" fill="none" stroke="#43c29d" stroke-width="2.5" stroke-dasharray="6 5"/><circle cx="${cols * c / 2}" cy="${rows * c / 2}" r="5" fill="none" stroke="#eef1ec" stroke-width="2"/></svg>`;
+}
+
+function chartSVG() {
+  const W = 440, H = 250, x0 = 14, x1 = 318, t0 = 2022.2, t1 = 2026.8,
+        X = (t) => x0 + (t - t0) / (t1 - t0) * (x1 - x0),
+        Y = (v) => 190 - v * 120;
+  const season = (t) => .55 + .35 * Math.sin(2 * Math.PI * (t - .45)), award = 2024.2, built = 2024.75;
+  let field = '', site = '';
+  for (let t = t0; t <= t1 + .001; t += .02) {
+    const f = season(t);
+    field += `${t === t0 ? 'M' : 'L'}${X(t).toFixed(1)} ${Y(f).toFixed(1)}`;
+    const v = t < built ? f : .17 + .015 * Math.sin(t * 40);
+    site += `${t === t0 ? 'M' : 'L'}${X(t).toFixed(1)} ${Y(v).toFixed(1)}`;
+  }
+  const band = (a, b, o) => `<rect x="${X(a)}" y="26" width="${X(b) - X(a)}" height="170" fill="#eef1ec" opacity="${o}"/>`;
+  const seasonA = [.28, .85];
+  const before = [2022, 2023].map((y) => band(y + seasonA[0], y + seasonA[1], .12)).join('');
+  const after = band(2026 + seasonA[0], 2026 + seasonA[1], .12);
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%" role="img">` +
+    `<line x1="${x0}" x2="${x1}" y1="196" y2="196" stroke="#eef1ec" stroke-opacity=".3"/>${before}${after}` +
+    `<line x1="${X(award)}" x2="${X(award)}" y1="22" y2="196" stroke="#eef1ec" stroke-opacity=".7" stroke-dasharray="4 4"/>` +
+    `<text x="${X(award) + 5}" y="20" font-size="12" fill="#eef1ec">Contract awarded</text>` +
+    `<path d="${field}" fill="none" stroke="#8d95a1" stroke-width="2" stroke-linejoin="round"/><path d="${site}" fill="none" stroke="#3987e5" stroke-width="2.6" stroke-linejoin="round"/>` +
+    `<text x="${x1 + 8}" y="${Y(season(t1)) + 4}" font-size="12.5" fill="#c3c9d1">Nearby field</text>` +
+    `<text x="${x1 + 8}" y="${Y(.17) + 4}" font-size="12.5" fill="#6aa6f2">Bridge site</text>` +
+    `<text x="${x0}" y="216" font-size="11.5" fill="#aebbcb">Same months in earlier years</text>` +
+    `<text x="${X(2026.57)}" y="216" text-anchor="middle" font-size="11.5" fill="#aebbcb">After</text></svg>`;
+}
+
+function initHowSection() {
+  const panel = document.getElementById('panel');
+  if (!panel || panel.children.length > 0) return;
+
+  const FIGS = [
+    () => `<div class="fg"><div class="doc"><div class="id">Tender DEMO-001</div><div class="tt">Construction of 2-lane <mark>bridge</mark> over Demo River, <mark>Demopur</mark></div><div class="mm">Awarded <mark class="d">12 Mar 2024</mark>. Completion due 30 Jun 2025.</div></div>
+      <div class="row"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#43c29d" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg><div><b>Checked.</b> New civil construction of large structure.</div></div>
+      <div class="row"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e06c75" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><div><b>Set aside.</b> <s>Annual maintenance</s> and <s>Furniture supplies</s>. Not new construction.</div></div></div>`,
+    () => `<div class="fg"><svg viewBox="0 0 400 300" style="width:100%" role="img">
+        <defs><pattern id="gp" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" fill="none" stroke="#eef1ec" stroke-opacity=".08"/></pattern></defs>
+        <rect width="400" height="300" rx="10" fill="url(#gp)"/>
+        <circle cx="200" cy="150" r="124" fill="none" stroke="#f2a94e" stroke-width="2" stroke-dasharray="3 6" opacity=".9"/>
+        <circle cx="200" cy="150" r="92" fill="#bfe3ff" fill-opacity=".05" stroke="#bfe3ff" stroke-width="2" stroke-dasharray="7 6" opacity=".75"/>
+        <circle cx="200" cy="150" r="58" fill="#bfe3ff" fill-opacity=".08" stroke="#bfe3ff" stroke-width="2" stroke-dasharray="7 6"/>
+        <circle cx="200" cy="150" r="22" fill="#bfe3ff" fill-opacity=".16" stroke="#bfe3ff" stroke-width="2.2"/>
+        <circle cx="200" cy="150" r="6.5" fill="#eef1ec"/></svg>
+      <div class="legend"><div style="color:#bfe3ff"><i></i><span style="color:#eef1ec">Coordinates in tender (~100 m)</span></div>
+        <div style="color:#bfe3ff"><i></i><span style="color:#eef1ec">Village match (~1.5 km buffer)</span></div>
+        <div style="color:#bfe3ff"><i></i><span style="color:#eef1ec">Block match (~8 km buffer)</span></div>
+        <div style="color:#f2a94e"><i></i><span style="color:#eef1ec">&gt;2 km: Insufficient data</span></div></div></div>`,
+    () => `<div class="fg">${chartSVG()}<div class="cap">A field rises and falls with the seasons. A bridge site follows the seasons until construction, then stays flat.</div></div>`,
+    () => `<div class="fg"><div class="vd"><div class="lab"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#43c29d" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>Evidence found</div><p>A new structure of roughly 3,000 m² appeared at the tender point around Sep 2024.</p><div class="cf">High confidence, Sentinel radar and optical agree (0.94)</div></div>
+      <div style="margin-top:14px">${heatSVG()}</div><div class="cap">Each square is 20 m. Dashed ring marks the cluster that changed.</div></div>`
+  ];
+
+  FIGS.forEach((f, i) => {
+    const d = document.createElement('div');
+    d.className = 'fig' + (i === 0 ? ' on' : '');
+    d.innerHTML = f();
+    panel.appendChild(d);
+  });
+
+  document.querySelectorAll('.fig-inline').forEach((el) => {
+    const figIdx = +el.dataset.fig;
+    if (FIGS[figIdx]) el.innerHTML = FIGS[figIdx]();
+  });
+
+  const steps = [...document.querySelectorAll('.step')], figs = [...panel.children];
+  const io = new IntersectionObserver((es) => es.forEach((e) => {
+    if (!e.isIntersecting) return;
+    const i = +e.target.dataset.i;
+    steps.forEach((s, k) => s.classList.toggle('on', k === i));
+    figs.forEach((f, k) => f.classList.toggle('on', k === i));
+  }), { rootMargin: '-30% 0px -30% 0px' });
+  steps.forEach((s) => io.observe(s));
+}
+
+// Compare Slider
+let compareSwept = false;
+function initCompareSlider() {
+  const cmp = document.getElementById('cmp');
+  const rangeEl = document.getElementById('cmpRange');
+  if (!cmp || !rangeEl) return;
 
   const cmpBefore = document.getElementById('cmpBefore');
   if (cmpBefore && !cmpBefore.innerHTML.trim()) {
-    cmpBefore.innerHTML = generateValleyTerrainSVG(false);
+    cmpBefore.innerHTML = terrainSVG({
+      prefix: 'b', built: false, vb: '480 300 640 400',
+      label: 'Simulated view before the contract',
+      note: { text: 'Road stops at the river', x: 594, y: 392, px: 800, py: 478 }
+    });
   }
 
   const cmpAfter = document.getElementById('cmpAfter');
   if (cmpAfter && !cmpAfter.innerHTML.trim()) {
-    cmpAfter.innerHTML = generateValleyTerrainSVG(true);
-  }
-
-  const cmpRange = document.getElementById('landing-cmp-range');
-  if (cmpRange) {
-    cmpRange.addEventListener('input', (e) => {
-      updateLandingCompare(e.target.value);
+    cmpAfter.innerHTML = terrainSVG({
+      prefix: 'a', built: true, vb: '480 300 640 400',
+      label: 'Simulated view after completion',
+      note: { text: 'New bridge over the river', x: 814, y: 392, px: 800, py: 488 }
     });
   }
+
+  let userTouched = false;
+  const setX = (v) => { cmp.style.setProperty('--x', v + '%'); };
+  rangeEl.addEventListener('input', () => { userTouched = true; setX(rangeEl.value); });
+
+  new IntersectionObserver((es, ob) => es.forEach((e) => {
+    if (!e.isIntersecting || compareSwept || reduceMotion) return;
+    compareSwept = true;
+    ob.disconnect();
+    const t0 = performance.now(), dur = 2600;
+    (function tick(n) {
+      if (userTouched) return;
+      const t = clamp((n - t0) / dur), v = 50 + Math.sin(t * Math.PI * 2) * 34 * (1 - t * .3);
+      rangeEl.value = v; setX(v);
+      if (t < 1) requestAnimationFrame(tick); else { rangeEl.value = 50; setX(50); }
+    })(t0);
+  }), { threshold: .4 }).observe(cmp);
 }
 
 function copyCliCommand() {
-  const code = `git clone https://github.com/tenderwatch/tenderwatch.git\ncd tenderwatch\npip install -r requirements.txt\npython -m packages.cv.tender_contextual_matcher --tender-id "USBRL-CHENAB-2024-001" --mode "resnet18-physics" --export-dossier ./dossier.json`;
+  const code = `git clone https://github.com/tenderwatch/tenderwatch.git\npip install -r requirements.txt\npython -m pytest -q\npython -m packages.cv.tender_contextual_matcher --tender-id "USBRL-CHENAB-2024-001" --mode "resnet18-physics" --export-dossier ./dossier.json`;
   navigator.clipboard.writeText(code).then(() => {
-    const btn = document.querySelector('.code-terminal button');
+    const btn = document.getElementById('copy') || document.querySelector('.code button');
     if (btn) {
       const orig = btn.textContent;
       btn.textContent = 'Copied!';
@@ -1627,6 +1916,44 @@ function copyCliCommand() {
   }).catch(() => {
     alert("Copied to clipboard!");
   });
+}
+
+// Master Landing Initialization & Scroll Handlers
+let scrollTicking = false;
+function onScrollLanding() {
+  if (!scrollTicking) {
+    scrollTicking = true;
+    requestAnimationFrame(() => {
+      drawHero();
+      drawParallax();
+      scrollTicking = false;
+    });
+  }
+}
+
+function initLandingPageGraphics() {
+  initHeroCamera();
+  initHowSection();
+  initCompareSlider();
+
+  if (!landingParallaxActive) {
+    landingParallaxActive = true;
+    const vl = document.getElementById('view-landing');
+    if (vl) {
+      vl.addEventListener('scroll', onScrollLanding, { passive: true });
+    }
+    window.addEventListener('scroll', onScrollLanding, { passive: true });
+    window.addEventListener('resize', () => {
+      layoutHero();
+      drawHero();
+      drawParallax();
+    });
+  }
+
+  // Force initial frame render
+  layoutHero();
+  drawHero();
+  drawParallax();
 }
 
 window.addEventListener('DOMContentLoaded', () => {
