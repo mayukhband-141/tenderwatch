@@ -205,6 +205,11 @@
       grid-template-columns: 320px 1fr 440px;
       flex: 1;
       overflow: hidden;
+      transition: grid-template-columns 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .workspace-grid.sidebar-collapsed {
+      grid-template-columns: 0px 1fr 440px;
     }
 
     /* Left Panel: Tender Registry */
@@ -214,6 +219,102 @@
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      width: 320px;
+      transition: opacity 0.2s ease;
+    }
+
+    .workspace-grid.sidebar-collapsed .registry-panel {
+      opacity: 0;
+      pointer-events: none;
+      border-right: none;
+    }
+
+    .btn-panel-expand {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      z-index: 520;
+      background: rgba(11, 17, 30, 0.95);
+      border: 1px solid #2563eb;
+      color: #93c5fd;
+      padding: 5px 10px;
+      border-radius: 4px;
+      font-size: 0.68rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.6);
+      transition: all 0.15s ease;
+    }
+
+    .btn-panel-expand:hover {
+      background: #1e40af;
+      color: #ffffff;
+    }
+
+    .btn-icon-collapse {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-tertiary);
+      cursor: pointer;
+      padding: 3px 6px;
+      border-radius: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+    }
+
+    .btn-icon-collapse:hover {
+      background: var(--bg-surface);
+      border-color: var(--border-subtle);
+      color: var(--text-primary);
+    }
+
+    /* Testing Sample Chips */
+    .search-sample-chips {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: none !important;
+      margin-bottom: 7px;
+      padding-bottom: 1px;
+    }
+
+    .search-sample-chips::-webkit-scrollbar {
+      display: none !important;
+    }
+
+    .chip-label {
+      font-size: 0.58rem;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--text-tertiary);
+      text-transform: uppercase;
+      white-space: nowrap;
+      margin-right: 2px;
+    }
+
+    .search-chip {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      border-radius: 3px;
+      padding: 2px 6px;
+      font-size: 0.58rem;
+      font-family: 'JetBrains Mono', monospace;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.12s ease;
+    }
+
+    .search-chip:hover {
+      background: rgba(56, 189, 248, 0.12);
+      border-color: #38bdf8;
+      color: #38bdf8;
     }
 
     .registry-header {
@@ -514,13 +615,50 @@
       max-width: 440px;
       z-index: 500;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+      transition: all 0.2s ease;
+    }
+
+    .viewport-hud.hud-collapsed {
+      padding: 7px 12px;
+      max-width: 380px;
+      background: rgba(11, 17, 30, 0.92);
+    }
+
+    .viewport-hud.hud-collapsed .hud-collapsible-body {
+      display: none !important;
+    }
+
+    .hud-top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .hud-collapse-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-tertiary);
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 2px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+      flex-shrink: 0;
+    }
+
+    .hud-collapse-btn:hover {
+      background: var(--bg-surface);
+      color: var(--text-primary);
     }
 
     .hud-header {
       font-size: 0.8rem;
       font-weight: 700;
       line-height: 1.35;
-      margin-bottom: 4px;
+      margin-bottom: 2px;
       color: var(--text-primary);
     }
 
@@ -529,6 +667,81 @@
       color: var(--text-secondary);
       line-height: 1.4;
       margin-bottom: 10px;
+    }
+
+    /* Evidence Imagery Thumbnails inside Evidence Chain */
+    .evidence-imagery-strip {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .evidence-img-box {
+      position: relative;
+      height: 92px;
+      border-radius: 3px;
+      border: 1px solid var(--border-subtle);
+      overflow: hidden;
+      cursor: pointer;
+      background: #000;
+    }
+
+    .evidence-img-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: transform 0.2s ease;
+      display: block;
+    }
+
+    .evidence-img-box:hover img {
+      transform: scale(1.05);
+    }
+
+    .evidence-img-box span {
+      position: absolute;
+      bottom: 4px;
+      left: 4px;
+      background: rgba(7, 10, 18, 0.88);
+      color: #f8fafc;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.58rem;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 2px;
+      border: 1px solid var(--border-subtle);
+      letter-spacing: 0.02em;
+    }
+
+    .evidence-meta-box {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--border-subtle);
+      border-radius: 3px;
+      padding: 6px 8px;
+      margin-top: 6px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.62rem;
+    }
+
+    .evidence-meta-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .evidence-meta-k {
+      color: var(--text-tertiary);
+      font-size: 0.58rem;
+      text-transform: uppercase;
+    }
+
+    .evidence-meta-v {
+      color: var(--text-primary);
+      font-weight: 600;
     }
 
     .hud-actions {
@@ -1153,8 +1366,13 @@
     <aside class="registry-panel">
       <div class="registry-header">
         <div class="registry-title-bar">
-          <span class="registry-title">Audit Ledger</span>
-          <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary);" id="tenders-count">Loading...</span>
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <span class="registry-title">Audit Ledger</span>
+            <span style="font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--text-tertiary);" id="tenders-count">Loading...</span>
+          </div>
+          <button class="btn-icon-collapse" onclick="toggleSidebar(true)" title="Collapse Audit Ledger Panel">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          </button>
         </div>
 
         <!-- Real-Time Search & Webhook Scraper -->
@@ -1179,6 +1397,17 @@
             </svg>
             Scrape
           </button>
+        </div>
+
+        <!-- Testing Query Sample Chips -->
+        <div class="search-sample-chips">
+          <span class="chip-label">Test:</span>
+          <button type="button" class="search-chip" onclick="applySearchQuery('Chenab Bridge')">Chenab</button>
+          <button type="button" class="search-chip" onclick="applySearchQuery('Ganga Bridge')">Ganga</button>
+          <button type="button" class="search-chip" onclick="applySearchQuery('Vadodara Expressway')">Vadodara</button>
+          <button type="button" class="search-chip" onclick="applySearchQuery('Medigadda Barrage')">Medigadda</button>
+          <button type="button" class="search-chip" onclick="applySearchQuery('Bhadla Solar')">Bhadla</button>
+          <button type="button" class="search-chip" onclick="applySearchQuery('AIIMS Jammu')">AIIMS</button>
         </div>
 
         <!-- Continuous Scraper & Webhook Live Status Strip -->
@@ -1207,22 +1436,36 @@
     <main class="viewport-canvas">
       <div id="map-container"></div>
 
-      <!-- Floating Viewport HUD -->
+      <!-- Floating Expand Sidebar Button (Shown when collapsed) -->
+      <button class="btn-panel-expand" id="btn-expand-sidebar" onclick="toggleSidebar(false)" style="display: none;">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
+        Audit Ledger
+      </button>
+
+      <!-- Floating Viewport HUD with Collapse Button -->
       <div class="viewport-hud" id="map-overlay-card">
-        <div class="hud-header" id="ov-title">Selecting infrastructure contract...</div>
-        <div class="hud-meta" id="ov-desc">Initializing geospatial coordinates...</div>
-        
-        <div class="hud-actions">
-          <button class="btn btn-accent" style="padding: 3px 8px; font-size: 0.65rem;" id="card-btn-snap" onclick="triggerSmartSnap()">
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
-            Snap to Riverbed Corridor
+        <div class="hud-top-bar">
+          <div class="hud-header" id="ov-title">Selecting infrastructure contract...</div>
+          <button class="hud-collapse-btn" id="hud-toggle-btn" onclick="toggleMapHud()" title="Toggle HUD Minimization">
+            <svg id="hud-chevron-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"></polyline></svg>
           </button>
-          <a href="#" target="_blank" class="link-action" id="ov-gmaps-link" style="display: none;">
-            Verify Ground Truth [External]
-          </a>
         </div>
-        <div class="hud-telemetry-note" id="snap-offset-telemetry">
-          DRAG CROSSHAIR MARKER TO RE-PIN AND INITIATE ADAPTIVE RECALIBRATION
+
+        <div class="hud-collapsible-body" id="hud-body">
+          <div class="hud-meta" id="ov-desc">Initializing geospatial coordinates...</div>
+          
+          <div class="hud-actions">
+            <button class="btn btn-accent" style="padding: 3px 8px; font-size: 0.65rem;" id="card-btn-snap" onclick="triggerSmartSnap()">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+              Snap to Riverbed Corridor
+            </button>
+            <a href="#" target="_blank" class="link-action" id="ov-gmaps-link" style="display: none;">
+              Verify Ground Truth [External]
+            </a>
+          </div>
+          <div class="hud-telemetry-note" id="snap-offset-telemetry">
+            DRAG CROSSHAIR MARKER TO RE-PIN AND INITIATE ADAPTIVE RECALIBRATION
+          </div>
         </div>
       </div>
 
@@ -1531,7 +1774,31 @@
         </div>
       </div>
     </div>
+  <!-- Live Scrape & Ingestion Progress Overlay -->
+  <div id="scrape-progress-modal" class="modal-backdrop" style="display: none;">
+    <div class="modal-box" style="width: 440px; text-align: center; padding: 22px;">
+      <div style="display: flex; justify-content: center; margin-bottom: 12px;">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.5" style="animation: spin 1.5s linear infinite;">
+          <circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-linecap="round"></circle>
+        </svg>
+      </div>
+      <div style="font-size: 0.84rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-primary); margin-bottom: 4px;" id="scrape-progress-title">
+        Crawling Tender Portals via Firecrawl
+      </div>
+      <div style="font-size: 0.68rem; font-family: 'JetBrains Mono', monospace; color: var(--text-secondary); margin-bottom: 14px;" id="scrape-progress-subtitle">
+        Extracting procurement specifications &amp; geocoding site...
+      </div>
+      <div style="background: var(--bg-canvas); border: 1px solid var(--border-subtle); border-radius: 4px; padding: 10px; text-align: left; font-size: 0.65rem; font-family: 'JetBrains Mono', monospace; display: flex; flex-direction: column; gap: 6px;">
+        <div style="color: #34d399;" id="prog-step-1">[OK] Dispatched crawl query to Firecrawl engine</div>
+        <div style="color: #38bdf8;" id="prog-step-2">[RUN] Ingesting NIT tender notice &amp; coordinates...</div>
+        <div style="color: var(--text-tertiary);" id="prog-step-3">[ ] Indexing Copernicus Sentinel-2 STAC constellation</div>
+      </div>
+    </div>
   </div>
+
+  <style>
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+  </style>
 
   <script src="/static/app.js"></script>
 </body>

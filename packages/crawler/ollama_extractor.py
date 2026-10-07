@@ -100,16 +100,53 @@ def _normalize_extracted_data(data: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 def _fallback_regex_extraction(text: str) -> Dict[str, Any]:
-    """Deterministic regex extraction when Ollama is offline."""
-    base_parse = parse_tender_pdf(text.encode("utf-8") if isinstance(text, str) else text)
+    """Deterministic regex extraction when Ollama is offline or string is provided."""
+    import re
+    raw_text = text or ""
+    text_lower = raw_text.lower()
+
+    # 1. Tender / NIT number regex
+    tender_no_match = re.search(r"(?:NIT|Tender|Notice\s+Inviting\s+Tender|Ref)\s*(?:No\.?|Number|Reference)?[:\s]+([A-Z0-9\/\-_]+)", raw_text, re.IGNORECASE)
+    tender_number = tender_no_match.group(1).strip() if tender_no_match else "NIT/LOCAL/001"
+
+    # 2. Project type detection
+    project_type = "other"
+    if any(k in text_lower for k in ["bridge", "cable-stayed", "flyover", "viaduct"]):
+        project_type = "bridge"
+    elif any(k in text_lower for k in ["highway", "expressway", "road", "corridor"]):
+        project_type = "highway"
+    elif any(k in text_lower for k in ["solar", "photovoltaic", "pv plant"]):
+        project_type = "solar_farm"
+    elif any(k in text_lower for k in ["dam", "barrage", "reservoir", "weir"]):
+        project_type = "dam"
+    elif any(k in text_lower for k in ["railway", "rail", "metro", "track"]):
+        project_type = "railway"
+    elif any(k in text_lower for k in ["building", "hospital", "institute", "campus", "aiims"]):
+        project_type = "building"
+
+    # 3. Cost extraction
+    cost_match = re.search(r"(?:Estimated\s+(?:Cost|Value)|Approx(?:\.|\s+value)|₹|Rs\.?|INR)\s*[:\s]*([0-9,\.]+(?:\s*(?:Crore|Lakh|Cr|L))?)", raw_text, re.IGNORECASE)
+    estimated_val = None
+    if cost_match:
+        try:
+            num_clean = re.sub(r"[^\d.]", "", cost_match.group(1))
+            if num_clean:
+                estimated_val = float(num_clean)
+        except Exception:
+            pass
+
+    # 4. Title extraction
+    lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
+    title = lines[0][:120] if lines else "Tender Infrastructure Project"
+
     return {
-        "tender_number": base_parse.get("tender_number") or "NIT/LOCAL/001",
-        "title": "Tender Infrastructure Project",
-        "project_type": base_parse.get("inferred_project_type", "other"),
+        "tender_number": tender_number,
+        "title": title,
+        "project_type": project_type,
         "location_text": "India",
         "work_start": "2020-01-01",
-        "work_end": "2022-12-31",
-        "estimated_value": None,
+        "work_end": "2023-12-31",
+        "estimated_value": estimated_val,
         "department": "Public Works Department",
         "extraction_method": "regex_fallback"
     }

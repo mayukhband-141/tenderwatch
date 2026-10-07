@@ -885,7 +885,12 @@ def search_and_scrape_tenders(
         raw_content = result.get("content")
         if raw_content:
             try:
-                res = process_tender_and_fetch_satellite_data(raw_content, db=db, filename=result.get("source_url"))
+                res = process_tender_and_fetch_satellite_data(
+                    raw_content, 
+                    db=db, 
+                    filename=result.get("source_url"),
+                    pre_extracted=result.get("metadata")
+                )
                 newly_added.append({
                     "tender_id": res.get("tender_id"),
                     "tender_number": res.get("tender_number"),

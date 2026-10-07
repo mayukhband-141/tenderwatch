@@ -216,14 +216,14 @@ class FirecrawlClient:
                 "content": "HLL INFRA TECH SERVICES LIMITED (HITES)\nNIT No: HITES/IDS/AIIMS-JAMMU/2019/33\nName of Work: Construction of Hospital Complex, Medical College and Allied Infrastructure for AIIMS Vijaypur, Samba, Jammu.\nEstimated Cost: Rs 1661,00,00,000\nStart Date: 2019-08-15\nCompletion Date: 2023-01-31\nLocation: Vijaypur, Samba, Jammu & Kashmir."
             },
             {
-                "query_match": ["tunnel", "railway", "rishikesh", "karanprayag", "rail"],
-                "tender_number": "RVNL-RK-TUNNEL-PKG-04-2020",
-                "title": "Construction of Tunnels T8, T9 and Bridges between Devprayag and Janasu on Rishikesh-Karanprayag New Rail Line",
-                "department": "Rail Vikas Nigam Limited (RVNL)",
-                "location_text": "Devprayag, Tehri Garhwal, Uttarakhand",
-                "estimated_value": 28400000000,
-                "project_type": "highway",
-                "content": "RAIL VIKAS NIGAM LIMITED (RVNL)\nTender No: RVNL/RK/TUNNEL/PKG-04/2020\nWork: Construction of Tunnels T8, T9 and major rail bridges in Uttarakhand gorge section.\nCost: Rs 2840,00,00,000\nCommencement: 2020-02-15\nTarget: 2024-10-30\nLocation: Devprayag, Uttarakhand."
+                "query_match": ["chenab", "reasi", "kashmir", "arch", "railway"],
+                "tender_number": "NR-USBRL-BR-2018-04",
+                "title": "Construction of Major Steel Arch Railway Bridge across Chenab River gorge at Kauri-Bakkal",
+                "department": "Northern Railway Construction Organization",
+                "location_text": "Reasi, Jammu and Kashmir",
+                "estimated_value": 14500000000,
+                "project_type": "bridge",
+                "content": "NOTICE INVITING TENDER\nNorthern Railway Construction Organization\nTender No: NR-USBRL-BR-2018-04\nWork: Construction of Major Steel Arch Railway Bridge across Chenab River gorge at Kauri-Bakkal, Reasi, Jammu and Kashmir.\nEstimated Value: Rs 1450,00,00,000\nStart Date: 2018-05-10\nCompletion Date: 2022-12-31\nCoordinates: Reasi, Jammu & Kashmir."
             }
         ]
 
@@ -243,6 +243,14 @@ class FirecrawlClient:
                 "source_url": f"https://etenders.gov.in/eprocure/app?tender_id={item['tender_number']}",
                 "content": item["content"],
                 "tender_number": item["tender_number"],
+                "metadata": {
+                    "tender_number": item["tender_number"],
+                    "title": item["title"],
+                    "department": item.get("department", "Public Works Department"),
+                    "location_text": item.get("location_text", "India"),
+                    "estimated_value": item.get("estimated_value"),
+                    "project_type": item.get("project_type", "bridge")
+                },
                 "engine": "stealth-tender-feed"
             })
 

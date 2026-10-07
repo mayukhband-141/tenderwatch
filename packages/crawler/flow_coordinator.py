@@ -40,7 +40,8 @@ def parse_iso_date(date_str: Optional[str], default: date) -> date:
 def process_tender_and_fetch_satellite_data(
     doc_bytes_or_text: Any,
     db: Session,
-    filename: Optional[str] = None
+    filename: Optional[str] = None,
+    pre_extracted: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
     """
     Executes the complete ingestion and satellite retrieval workflow.
@@ -51,8 +52,11 @@ def process_tender_and_fetch_satellite_data(
     else:
         raw_text = str(doc_bytes_or_text)
 
-    # Step 2: Extract structured fields using Ollama LLM
-    extracted = extract_tender_with_ollama(raw_text)
+    # Step 2: Extract structured fields (use pre_extracted if available, else Ollama)
+    if pre_extracted:
+        extracted = pre_extracted
+    else:
+        extracted = extract_tender_with_ollama(raw_text)
     tender_number = extracted.get("tender_number") or f"TENDER-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}"
 
     # Step 3: Geocode location string to (lat, lon)

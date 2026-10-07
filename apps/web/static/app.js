@@ -526,20 +526,90 @@ function filterTenders(type) {
   renderTenderList();
 }
 
-// Scrape Web via Firecrawl / Resilient Stealth Engine
+// Collapsible Sidebar & Map HUD Controls
+function toggleSidebar(collapse) {
+  const grid = document.querySelector('.workspace-grid');
+  const expandBtn = document.getElementById('btn-expand-sidebar');
+  if (!grid) return;
+
+  if (collapse) {
+    grid.classList.add('sidebar-collapsed');
+    if (expandBtn) expandBtn.style.display = 'flex';
+  } else {
+    grid.classList.remove('sidebar-collapsed');
+    if (expandBtn) expandBtn.style.display = 'none';
+  }
+
+  setTimeout(() => {
+    if (map) map.invalidateSize();
+  }, 240);
+}
+
+let isHudCollapsed = false;
+
+function toggleMapHud() {
+  const hud = document.getElementById('map-overlay-card');
+  const icon = document.getElementById('hud-chevron-icon');
+  if (!hud) return;
+
+  isHudCollapsed = !isHudCollapsed;
+  hud.classList.toggle('hud-collapsed', isHudCollapsed);
+
+  if (icon) {
+    icon.innerHTML = isHudCollapsed 
+      ? '<polyline points="6 9 12 15 18 9"></polyline>' 
+      : '<polyline points="18 15 12 9 6 15"></polyline>';
+  }
+}
+
+function applySearchQuery(query) {
+  const input = document.getElementById('tender-search-input');
+  if (input) input.value = query;
+  handleTenderSearch(query);
+
+  const matched = tenders.some(t => 
+    (t.title || '').toLowerCase().includes(query.toLowerCase()) ||
+    (t.tender_number || '').toLowerCase().includes(query.toLowerCase())
+  );
+
+  if (!matched) {
+    triggerWebSearchAndScrape(query);
+  }
+}
+
+// Scrape Web via Firecrawl / Resilient Stealth Engine with Animated Stepper
 async function triggerWebSearchAndScrape(customQuery) {
   const input = document.getElementById('tender-search-input');
   const q = customQuery || (input ? input.value.trim() : '') || 'infrastructure construction tender NIT';
   const btn = document.getElementById('btn-scrape-trigger');
-  const origHtml = btn ? btn.innerHTML : '';
+  const progressModal = document.getElementById('scrape-progress-modal');
+  const progressTitle = document.getElementById('scrape-progress-title');
+  const progressSub = document.getElementById('scrape-progress-subtitle');
+  const step1 = document.getElementById('prog-step-1');
+  const step2 = document.getElementById('prog-step-2');
+  const step3 = document.getElementById('prog-step-3');
+
+  if (progressModal) {
+    progressModal.style.display = 'flex';
+    if (progressTitle) progressTitle.textContent = `Crawling: "${q}"`;
+    if (progressSub) progressSub.textContent = `Connecting to Firecrawl & government e-procurement portals...`;
+    if (step1) step1.textContent = `[OK] Dispatched crawl query to Firecrawl engine`;
+    if (step2) step2.textContent = `[RUN] Ingesting NIT tender specifications & geocoding site...`;
+    if (step3) step3.textContent = `[ ] Indexing Copernicus Sentinel-2 STAC constellation`;
+  }
+
   if (btn) {
-    btn.innerHTML = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle></svg> SCRAPING...`;
+    btn.innerHTML = `SCRAPING...`;
     btn.disabled = true;
   }
 
   try {
     const res = await fetch(`/api/crawler/search?query=${encodeURIComponent(q)}&limit=3`, { method: 'POST' });
     const data = await res.json();
+
+    if (step2) step2.textContent = `[OK] Ingested ${data.ingested_count} tender notice(s)`;
+    if (step3) step3.textContent = `[OK] Retrieved satellite scenes & search geometry`;
+
     await loadTenders();
 
     const noteEl = document.getElementById('snap-offset-telemetry');
@@ -553,10 +623,18 @@ async function triggerWebSearchAndScrape(customQuery) {
   } catch (err) {
     console.error("Scrape error:", err);
   } finally {
+    if (progressModal) {
+      setTimeout(() => {
+        progressModal.style.display = 'none';
+      }, 500);
+    }
     if (btn) {
-      btn.innerHTML = origHtml;
+      btn.innerHTML = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"></circle><polygon points="12 8 8 12 12 16 12 8"></polygon></svg> Scrape`;
       btn.disabled = false;
     }
+    setTimeout(() => {
+      if (map) map.invalidateSize();
+    }, 150);
   }
 }
 
@@ -947,13 +1025,59 @@ function displayVerificationResult(run) {
   const specMatch = document.getElementById('spec-match');
   if (specMatch) specMatch.textContent = `${(scores.object_score * 100).toFixed(0)}% MATCH`;
 
-  // Evidence Dossier Cards
+  // Evidence Dossier Cards with Embedded Satellite Images
   const cardsContainer = document.getElementById('evidence-cards');
   cardsContainer.innerHTML = '';
+
+  const t = Date.now();
+  const tenderId = currentTender ? currentTender.id : 1;
 
   (run.evidence || []).forEach(ev => {
     const card = document.createElement('div');
     card.className = 'chain-card';
+
+    let mediaHtml = '';
+
+    if (ev.type === 'OBSERVATION') {
+      mediaHtml = `
+        <div class="evidence-imagery-strip">
+          <div class="evidence-img-box" onclick="switchPanelTab('vision')" title="View T0 Baseline in Compare Studio">
+            <img src="/api/tenders/${tenderId}/imagery/render/before?t=${t}" alt="T0 Baseline Satellite">
+            <span>T0 Baseline Capture</span>
+          </div>
+          <div class="evidence-img-box" onclick="switchPanelTab('vision')" title="View T2 Detection in Compare Studio">
+            <img src="/api/tenders/${tenderId}/imagery/render/diff_overlay?t=${t}" alt="T2 Detection Satellite">
+            <span>T2 Post-Award Observed</span>
+          </div>
+        </div>
+      `;
+    } else if (ev.type === 'INFERENCE') {
+      mediaHtml = `
+        <div class="evidence-imagery-strip" style="grid-template-columns: 1fr;">
+          <div class="evidence-img-box" onclick="switchPanelTab('vision')" title="View Gemini Target Detection Overlay" style="height: 110px;">
+            <img src="/api/tenders/${tenderId}/imagery/render/diff_overlay?t=${t}" alt="Gemini Target Detection">
+            <span>Gemini AI Target Verification &amp; Difference Overlay</span>
+          </div>
+        </div>
+      `;
+    } else if (ev.type === 'CLAIM') {
+      const meta = ev.metadata || {};
+      const valText = meta.value ? `₹${(meta.value / 10000000).toFixed(0)} Cr` : (currentTender?.estimated_value ? `₹${(currentTender.estimated_value / 10000000).toFixed(0)} Cr` : 'Undisclosed');
+      const startText = meta.work_start || currentTender?.work_start || 'T0';
+      const endText = meta.work_end || currentTender?.work_end || 'T2';
+      mediaHtml = `
+        <div class="evidence-meta-box">
+          <div class="evidence-meta-item">
+            <span class="evidence-meta-k">Contract Value</span>
+            <span class="evidence-meta-v">${valText}</span>
+          </div>
+          <div class="evidence-meta-item">
+            <span class="evidence-meta-k">Execution Window</span>
+            <span class="evidence-meta-v">${startText} &rarr; ${endText}</span>
+          </div>
+        </div>
+      `;
+    }
 
     card.innerHTML = `
       <div class="chain-card-header">
@@ -961,6 +1085,7 @@ function displayVerificationResult(run) {
         <strong style="color: #f8fafc; font-size: 0.72rem;">${ev.title}</strong>
       </div>
       <div class="chain-desc">${ev.description}</div>
+      ${mediaHtml}
     `;
     cardsContainer.appendChild(card);
   });
