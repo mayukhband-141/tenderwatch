@@ -187,6 +187,21 @@ def generate_evidence_chain(
                 "features": features
             }
         })
+
+        if structure_verification.get("contextual_subtype"):
+            subtype = structure_verification.get("contextual_subtype")
+            ctx_reason = structure_verification.get("contextual_match_reasoning", "")
+            evidence.append({
+                "type": "OBSERVATION",
+                "title": f"Structural Discrimination: {subtype.upper()}",
+                "description": f"Contextual matcher resolved visual candidate matching tender claim: {ctx_reason}",
+                "imagery_id": observation_data.get("after_scene_id", "S2_OPTICAL_HIGHRES"),
+                "metadata": {
+                    "subtype": subtype,
+                    "reasoning": ctx_reason,
+                    "contextual_match": True
+                }
+            })
     else:
         scenes_count = observation_data.get("scenes_count", 3)
         candidate_count = observation_data.get("candidate_regions_count", 0)

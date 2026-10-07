@@ -629,6 +629,44 @@ def run_verification_pipeline(tender_id: int, run_id: int):
             lon=lon
         )
 
+        # Contextual Structural Matching — discriminate between multiple candidate
+        # structures in the same satellite patch (e.g. arch vs cable-stayed on Chenab)
+        try:
+            from packages.cv.tender_contextual_matcher import contextual_match_structure
+            tender_full_text = tender.title or ""
+            if tender.department:
+                tender_full_text += " " + tender.department
+            ctx_result = contextual_match_structure(
+                image=real_patch,
+                project_type=proj_type,
+                tender_title=tender.title,
+                tender_text=tender_full_text,
+                lat=lat,
+                lon=lon,
+            )
+            # Merge contextual match into gemini_result when confidence is meaningful
+            if ctx_result.get("matched") and ctx_result.get("match_confidence", 0) >= 0.40:
+                winner = ctx_result["winning_candidate"]
+                # Blend: contextual matcher overrides bounding box & structural features
+                gemini_result["structural_features"] = (
+                    winner.get("features", []) or gemini_result.get("structural_features", [])
+                )
+                gemini_result["bounding_box_percent"] = (
+                    winner.get("bounding_box_percent") or gemini_result.get("bounding_box_percent", {})
+                )
+                # Boost confidence when contextual score is high
+                ctx_conf = ctx_result["match_confidence"]
+                orig_conf = gemini_result.get("confidence_score", 0.5)
+                gemini_result["confidence_score"] = round(0.55 * orig_conf + 0.45 * ctx_conf, 3)
+                gemini_result["contextual_match_reasoning"] = ctx_result.get("reasoning", "")
+                gemini_result["contextual_subtype"] = winner.get("subtype", "")
+                logger.info(
+                    "Contextual match applied: %s (score=%.2f)",
+                    winner.get("subtype"), ctx_conf
+                )
+        except Exception as ctx_err:
+            logger.warning("Contextual matcher skipped: %s", ctx_err)
+
         # Calculate scores grounded in Gemini multimodal observations
         scores = calculate_verification_scores(
             project_type=proj_type,
