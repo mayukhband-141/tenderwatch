@@ -419,11 +419,37 @@ def contextual_match_structure(
             "reasoning": "No candidate structures returned by vision intelligence for this patch.",
         }
 
-    # Blend scores
+    # Neural Spatial-Structural Ranker evaluation
+    neural_pred = None
+    try:
+        from packages.cv.structural_neural_model import structural_ranker
+        neural_pred = structural_ranker.predict(image)
+        logger.info(
+            "[ContextMatcher] Neural model prediction: %s (conf=%.2f)",
+            neural_pred["predicted_class"], neural_pred["confidence"]
+        )
+    except Exception as n_err:
+        logger.warning("[ContextMatcher] Neural model predict skipped: %s", n_err)
+
+    # Blend scores: 45% Gemini Vision + 30% Text Discriminator + 25% Neural Model
     for c in candidates:
         g_score = float(c.get("discriminator_match_score", 0.5))
         o_score = query.score_candidate(c)
-        c["blended_score"] = round(0.60 * g_score + 0.40 * o_score, 3)
+        n_score = 0.50
+        if neural_pred:
+            pred_class = neural_pred["predicted_class"]
+            sub = c.get("subtype", "").lower()
+            if ("arch" in sub and pred_class == "steel_arch_bridge") or \
+               ("cable" in sub and pred_class == "cable_stayed_bridge") or \
+               ("girder" in sub and pred_class == "girder_viaduct") or \
+               (("dam" in sub or "barrage" in sub) and pred_class == "dam_barrage") or \
+               ("solar" in sub and pred_class == "solar_farm"):
+                n_score = max(0.80, neural_pred["confidence"])
+            elif pred_class in ("background_vegetation", "dry_farmland"):
+                n_score = 0.15
+            else:
+                n_score = 0.45
+        c["blended_score"] = round(0.45 * g_score + 0.30 * o_score + 0.25 * n_score, 3)
 
     ranked = sorted(candidates, key=lambda x: x["blended_score"], reverse=True)
     winner = ranked[0]

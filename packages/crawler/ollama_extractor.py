@@ -139,11 +139,17 @@ def _fallback_regex_extraction(text: str) -> Dict[str, Any]:
     lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
     title = lines[0][:120] if lines else "Tender Infrastructure Project"
 
+    # 5. Location extraction
+    loc_match = re.search(r"(?:Location|Site|Place|Coordinates|District|State)[:\s]+([A-Za-z0-9,\s\-]+)", raw_text, re.IGNORECASE)
+    if not loc_match:
+        loc_match = re.search(r"\bat\s+([A-Za-z0-9,\s\-]+?)(?:\.|\n|$)", raw_text, re.IGNORECASE)
+    location_text = loc_match.group(1).split("\n")[0].strip() if loc_match else "India"
+
     return {
         "tender_number": tender_number,
         "title": title,
         "project_type": project_type,
-        "location_text": "India",
+        "location_text": location_text,
         "work_start": "2020-01-01",
         "work_end": "2023-12-31",
         "estimated_value": estimated_val,

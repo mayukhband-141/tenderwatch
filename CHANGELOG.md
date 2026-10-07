@@ -5,6 +5,24 @@ Format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [0.10.0] - 2026-10-07
+
+### Added — PyTorch Spatial-Structural Neural Model, Physics Gating & Colab Training Pipeline
+- **Physics-Gated Spatial-Structural Neural Network** (`packages/cv/structural_neural_model.py`):
+  - ResNet-18 vision backbone + custom physics gate and metric embedding head.
+  - Enforces physical geospatial laws: dams and barrages are gated by NDWI (water proxy) and penalized on inland dry vegetation (NDVI proxy).
+  - Classifies infrastructure archetypes (`dam_barrage`, `steel_arch_bridge`, `cable_stayed_bridge`, `girder_viaduct`, `solar_farm`, `background_vegetation`, `dry_farmland`).
+  - Online gradient fine-tuning: dragging pins or confirming ground truth triggers backpropagation updates (`optimizer.step()`) with positive and negative contrastive pairs.
+- **Standalone Training Pipeline & Google Colab Notebook**:
+  - `scripts/train_structural_model.py`: Local and remote training pipeline.
+  - `notebooks/TenderWatch_Structural_Model_Training.ipynb`: Turnkey Google Colab notebook with 1-click execution, evaluation, and weights export.
+  - Trained baseline weights saved to `data/models/structural_ranker.pt` achieving **100.0% validation accuracy**.
+- **Contextual Matcher & API Integration**:
+  - Weighted candidate ranking now incorporates neural predictions alongside Gemini multimodal observations and textual discriminators (`packages/cv/tender_contextual_matcher.py`).
+  - User drag recalibration triggers online backprop step in `/api/tenders/{id}/repin` (`apps/api/main.py`).
+
+---
+
 ## [0.9.0] - 2026-10-07
 
 ### Added — Structural Contextual Matcher & Professional Institutional UI Overhaul

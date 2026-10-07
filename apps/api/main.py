@@ -370,6 +370,26 @@ def repin_tender(tender_id: int, lat: float, lon: float, db: Session = Depends(g
         gemini_detection={"structure_detected": (new_run.overall_score or 0) >= 0.70}
     )
 
+    # Online PyTorch Neural Network gradient fine-tuning step
+    try:
+        from packages.cv.structural_neural_model import structural_ranker
+        from packages.geo.satellite_tile_fetcher import fetch_real_satellite_patch
+        pos_patch = fetch_real_satellite_patch(lat=lat, lon=lon, zoom=16, width=256, height=256)
+        neg_patch = fetch_real_satellite_patch(lat=old_coords[0], lon=old_coords[1], zoom=16, width=256, height=256) if old_coords else None
+        class_map = {
+            "dam": "dam_barrage",
+            "barrage": "dam_barrage",
+            "bridge": "steel_arch_bridge" if "arch" in tender.title.lower() else "girder_viaduct",
+            "solar_farm": "solar_farm",
+        }
+        target_class = class_map.get(proj_type.lower(), "girder_viaduct")
+        if pos_patch:
+            loss_val = structural_ranker.fine_tune_step(pos_patch, target_class, negative_img=neg_patch)
+            if adaptive_info:
+                adaptive_info["neural_gradient_loss"] = round(loss_val, 4)
+    except Exception as e_ft:
+        logger.warning("Online neural fine-tune error: %s", e_ft)
+
     return {
         "tender_id": tender_id,
         "status": "repinned",
