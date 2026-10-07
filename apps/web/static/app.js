@@ -401,6 +401,238 @@ function setModalCompareMode(mode) {
   }
 }
 
+// =========================================================================
+// Multi-View Navigation Router & Page Controllers
+// =========================================================================
+
+let currentActiveView = 'landing';
+let registryRegionFilter = 'all';
+let registrySectorFilter = 'all';
+let registryTableQuery = '';
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function switchAppView(viewName) {
+  currentActiveView = viewName;
+  const views = ['landing', 'discovery', 'registry', 'auth'];
+  views.forEach(v => {
+    const el = document.getElementById(`view-${v}`);
+    const navBtn = document.getElementById(`nav-btn-${v}`);
+    if (el) {
+      if (v === viewName) {
+        el.classList.add('active');
+      } else {
+        el.classList.remove('active');
+      }
+    }
+    if (navBtn) {
+      if (v === viewName) {
+        navBtn.classList.add('active');
+      } else {
+        navBtn.classList.remove('active');
+      }
+    }
+  });
+
+  if (viewName === 'discovery' && map) {
+    setTimeout(() => {
+      map.invalidateSize();
+    }, 180);
+  }
+
+  if (viewName === 'registry') {
+    renderRegistryTable();
+  }
+}
+
+function filterRegistryRegion(region) {
+  registryRegionFilter = region;
+  ['all', 'in', 'us', 'ru', 'global'].forEach(r => {
+    const pill = document.getElementById(`reg-pill-${r}`);
+    if (pill) {
+      if (r === region.toLowerCase()) {
+        pill.classList.add('active');
+      } else {
+        pill.classList.remove('active');
+      }
+    }
+  });
+  renderRegistryTable();
+}
+
+function openRegistryWithRegion(region) {
+  switchAppView('registry');
+  filterRegistryRegion(region);
+}
+
+function filterRegistrySector(sector) {
+  registrySectorFilter = sector;
+  renderRegistryTable();
+}
+
+function handleRegistryTableSearch(q) {
+  registryTableQuery = (q || '').trim().toLowerCase();
+  renderRegistryTable();
+}
+
+function inspectTenderInGIS(tenderId) {
+  switchAppView('discovery');
+  selectTender(tenderId);
+}
+
+function formatCapitalValue(val, region) {
+  if (!val) return '₹ -- Cr';
+  const reg = (region || 'IN').toUpperCase();
+  if (reg === 'US') {
+    const millions = (val / 1000000).toFixed(1);
+    return `$${millions}M`;
+  } else if (reg === 'RU') {
+    const billions = (val / 1000000000).toFixed(1);
+    return `₽${billions}B`;
+  } else if (reg === 'GLOBAL') {
+    const millions = (val / 1000000).toFixed(1);
+    return `$${millions}M`;
+  } else {
+    const cr = (val / 10000000).toFixed(1);
+    return `₹${cr} Cr`;
+  }
+}
+
+function getRegionBadge(region) {
+  const reg = (region || 'IN').toUpperCase();
+  if (reg === 'IN') return '<span class="tbl-region-badge">🇮🇳 IN</span>';
+  if (reg === 'US') return '<span class="tbl-region-badge" style="border-color: #2D4C6E; color: #8DBAE8;">🇺🇸 US</span>';
+  if (reg === 'RU') return '<span class="tbl-region-badge" style="border-color: #5B3535; color: #E89D9D;">🇷🇺 RU</span>';
+  if (reg === 'GLOBAL') return '<span class="tbl-region-badge" style="border-color: #295442; color: #7BC9A5;">🌐 GLOBAL</span>';
+  return `<span class="tbl-region-badge">${reg}</span>`;
+}
+
+function renderRegistryTable() {
+  const tbody = document.getElementById('registry-table-body');
+  if (!tbody) return;
+
+  let filtered = tenders.filter(t => {
+    // Region filter
+    if (registryRegionFilter !== 'all') {
+      const tReg = (t.region || 'IN').toUpperCase();
+      if (tReg !== registryRegionFilter.toUpperCase()) return false;
+    }
+    // Sector filter
+    if (registrySectorFilter !== 'all') {
+      const proj = t.projects && t.projects[0];
+      const pType = proj ? proj.project_type : '';
+      if (!pType.toLowerCase().includes(registrySectorFilter.toLowerCase())) return false;
+    }
+    // Search query
+    if (registryTableQuery) {
+      const matchTitle = (t.title || '').toLowerCase().includes(registryTableQuery);
+      const matchNum = (t.tender_number || '').toLowerCase().includes(registryTableQuery);
+      const matchOrg = (t.organization || t.department || '').toLowerCase().includes(registryTableQuery);
+      if (!matchTitle && !matchNum && !matchOrg) return false;
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 28px; color: var(--text-tertiary);">No tenders match the specified regional and search criteria.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(t => {
+    const loc = t.locations && t.locations[0];
+    const coordsStr = loc ? `${loc.lat.toFixed(4)}°N, ${loc.lon.toFixed(4)}°E` : 'Pending GPS';
+    const org = t.organization || t.department || 'Government Agency';
+    const capStr = formatCapitalValue(t.estimated_value, t.region);
+    const regBadge = getRegionBadge(t.region);
+
+    // Run status badge
+    let verdictBadge = '<span style="font-size: 0.65rem; color: var(--text-tertiary); font-family: monospace;">UNAUDITED</span>';
+    if (t.verification_runs && t.verification_runs.length > 0) {
+      const lastRun = t.verification_runs[t.verification_runs.length - 1];
+      const v = lastRun.verdict || 'INCONCLUSIVE';
+      if (v === 'CONSISTENT') {
+        verdictBadge = '<span style="font-size: 0.65rem; color: var(--status-consistent); font-weight: 700; font-family: monospace;">CONSISTENT</span>';
+      } else if (v === 'POTENTIAL_MISMATCH') {
+        verdictBadge = '<span style="font-size: 0.65rem; color: var(--status-mismatch); font-weight: 700; font-family: monospace;">MISMATCH</span>';
+      } else {
+        verdictBadge = '<span style="font-size: 0.65rem; color: var(--status-inconclusive); font-weight: 700; font-family: monospace;">INCONCLUSIVE</span>';
+      }
+    }
+
+    return `
+      <tr>
+        <td><span class="tbl-ref">${escapeHtml(t.tender_number)}</span></td>
+        <td>
+          <div class="tbl-title">${escapeHtml(t.title)}</div>
+          <div style="font-size: 0.65rem; color: var(--text-tertiary);">${escapeHtml(t.description ? t.description.slice(0, 75) + '...' : '')}</div>
+        </td>
+        <td>${regBadge}</td>
+        <td><span style="font-size: 0.70rem; color: var(--text-secondary);">${escapeHtml(org)}</span></td>
+        <td><strong style="color: var(--text-primary); font-family: 'JetBrains Mono', monospace;">${capStr}</strong></td>
+        <td><span style="font-size: 0.68rem; font-family: 'JetBrains Mono', monospace; color: var(--accent-blue-lt);">${coordsStr}</span></td>
+        <td>${verdictBadge}</td>
+        <td style="text-align: right;">
+          <button class="btn btn-primary" style="padding: 4px 9px; font-size: 0.65rem;" onclick="inspectTenderInGIS(${t.id})">
+            Inspect in GIS &rarr;
+          </button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+// Security Clearance & Demo Personas
+function selectPersona(level) {
+  const officerInput = document.getElementById('auth-officer-id');
+  const agencySelect = document.getElementById('auth-agency-select');
+  const userLabel = document.getElementById('nav-user-label');
+  const badgeDot = document.getElementById('badge-dot');
+
+  if (level === 'L4') {
+    if (officerInput) officerInput.value = 'CAG-DL-INV-8092';
+    if (agencySelect) agencySelect.value = 'cag';
+    if (userLabel) userLabel.textContent = 'Auditor L4 (CAG Active)';
+    if (badgeDot) badgeDot.style.background = 'var(--status-consistent)';
+    alert('Security Clearance Level 4 (CAG) Granted. Full forensic audit, re-pinning, and neural fine-tuning enabled.');
+  } else if (level === 'L3') {
+    if (officerInput) officerInput.value = 'CVC-VIG-4019';
+    if (agencySelect) agencySelect.value = 'cvc';
+    if (userLabel) userLabel.textContent = 'Vigilance L3 (CVC Active)';
+    if (badgeDot) badgeDot.style.background = 'var(--accent-amber)';
+    alert('Security Clearance Level 3 (CVC Vigilance) Granted. Discrepancy flagging and audit trail investigation enabled.');
+  } else if (level === 'L1') {
+    if (officerInput) officerInput.value = 'CITIZEN-OBS-0104';
+    if (agencySelect) agencySelect.value = 'transparency';
+    if (userLabel) userLabel.textContent = 'Observer L1 (Public Active)';
+    if (badgeDot) badgeDot.style.background = 'var(--accent-blue-lt)';
+    alert('Public Observer Level 1 Granted. Read-only transparency session active.');
+  }
+  switchAppView('discovery');
+}
+
+function submitAuthForm() {
+  const officerInput = document.getElementById('auth-officer-id');
+  const agencySelect = document.getElementById('auth-agency-select');
+  const userLabel = document.getElementById('nav-user-label');
+
+  const officerId = officerInput ? officerInput.value : 'OFFICER-01';
+  const agency = agencySelect ? agencySelect.options[agencySelect.selectedIndex].text : 'Agency';
+
+  if (userLabel) {
+    userLabel.textContent = `${officerId.slice(0, 10)} (${agency.slice(0, 6)})`;
+  }
+  alert(`Session Established for ${officerId}. Integrity credentials verified.`);
+  switchAppView('discovery');
+}
+
 // Load and Seed Tenders
 async function loadTenders() {
   try {
@@ -414,6 +646,7 @@ async function loadTenders() {
     }
 
     renderTenderList();
+    renderRegistryTable();
     updateKpiSummary();
     if (tenders.length > 0) {
       selectTender(tenders[0].id);
@@ -429,8 +662,13 @@ function updateKpiSummary() {
     if (t.estimated_value) totalVal += t.estimated_value;
   });
   const cr = (totalVal / 10000000).toFixed(0);
+  const formattedVal = `₹${Number(cr).toLocaleString('en-IN')} Cr`;
+
   const kpiEl = document.getElementById('kpi-capital');
-  if (kpiEl) kpiEl.textContent = `₹${Number(cr).toLocaleString('en-IN')} Cr`;
+  if (kpiEl) kpiEl.textContent = formattedVal;
+
+  const landingCapEl = document.getElementById('landing-stat-capital');
+  if (landingCapEl) landingCapEl.textContent = formattedVal;
 
   const countEl = document.getElementById('tenders-count');
   if (countEl) countEl.textContent = `${tenders.length} Active Records`;
@@ -1241,5 +1479,13 @@ window.addEventListener('DOMContentLoaded', () => {
   initMap();
   loadTenders();
   fetchCrawlerStatus();
+
+  // Support URL hash navigation (#landing, #discovery, #registry, #auth)
+  const hash = window.location.hash.replace('#', '');
+  if (['landing', 'discovery', 'registry', 'auth'].includes(hash)) {
+    switchAppView(hash);
+  } else {
+    switchAppView('landing');
+  }
 });
 

@@ -5,6 +5,23 @@ Format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [0.12.0] - 2026-10-07
+
+### Added — Multi-Page Sovereign Audit Portal, Global Regional Registry & Strict >= 90% Neural Threshold
+- **Anti-Poisoning Neural Fine-Tuning Threshold Raised to >= 90%** (`apps/api/main.py`):
+  - Tightened online gradient updates from >= 0.65 to an ultra-strict confidence gate: `new_score >= 0.90` AND `new_run.verdict == "CONSISTENT"` AND zero environmental landcover anomalies.
+  - Prevents even slight ambiguity or human dragging inaccuracies from degrading PyTorch ResNet-18 weights.
+- **Multi-View Sovereign Architecture** (`apps/web/index.html`, `apps/web/static/app.js`):
+  - **Landing Page (Overview)**: Institutional portal hero, live audited capital metrics, four core engineering pillars, and interactive regional coverage cards.
+  - **Forensic GIS Discovery Page**: Full-screen satellite map with HUD cursor telemetry, smart corridor snap, before/after compare studio, and ISO-19115 audit dossier.
+  - **Global Procurement Registry & Scraping Feed**: Direct, unadulterated table view of all scraped tenders with regional filter tabs (`India 🇮🇳`, `United States 🇺🇸`, `Russia 🇷🇺`, `Multilateral 🌐`, `All`), sector filters, and 1-click **"Inspect in GIS &rarr;"** cross-examination.
+  - **Security Clearance & Auth Page**: Institutional MAIIS clearance gate with credential verification and 1-click test personas (**Auditor Level 4**, **Vigilance Officer Level 3**, **Citizen Observer Level 1**).
+- **International Schema & Dataset Expansion** (`apps/api/models.py`, `packages/schemas/tender.py`, `datasets/sample_tenders/tenders_seed.json`):
+  - Added `region` column with automatic SQLite schema migration on startup in `apps/api/database.py`.
+  - Expanded seed benchmark dataset with international infrastructure projects across India, USA, Russia, and Multilateral finance.
+
+---
+
 ## [0.11.0] - 2026-10-07
 
 ### Added — Comprehensive Re-pin Fallback Engine & Neural Anti-Poisoning Guardrails

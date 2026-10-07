@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, Response
 from sqlalchemy.orm import Session
 
-from apps.api.database import engine, Base, get_db
+from apps.api.database import engine, Base, get_db, init_db
 from apps.api.models import Tender, Location, Project, Imagery, Observation, VerificationRun, Evidence, TenderDocument
 from apps.api.logging_config import setup_logging, metrics
 from packages.schemas.tender import (
@@ -30,8 +30,8 @@ import numpy as np
 setup_logging(level=logging.INFO)
 logger = logging.getLogger("tenderwatch.api")
 
-# Initialize database tables
-Base.metadata.create_all(bind=engine)
+# Initialize database tables and schema migrations
+init_db()
 
 app = FastAPI(
     title="TenderWatch API",
@@ -85,13 +85,16 @@ def get_metrics():
 @app.get("/api/tenders", response_model=List[TenderResponse])
 def list_tenders(
     skip: int = 0, 
-    limit: int = 20, 
+    limit: int = 50, 
     project_type: Optional[str] = None,
+    region: Optional[str] = None,
     db: Session = Depends(get_db)
 ):
     query = db.query(Tender)
     if project_type:
         query = query.join(Project).filter(Project.project_type == project_type)
+    if region and region.lower() != "all":
+        query = query.filter(Tender.region == region.upper())
     return query.offset(skip).limit(limit).all()
 
 @app.get("/api/tenders/{tender_id}", response_model=TenderResponse)
@@ -117,6 +120,7 @@ def ingest_tender(payload: TenderCreate, db: Session = Depends(get_db)):
         organization=payload.organization,
         estimated_value=payload.estimated_value,
         currency=payload.currency,
+        region=payload.region or "IN",
         published_at=payload.published_at,
         closing_at=payload.closing_at,
         work_start=payload.work_start,
@@ -437,10 +441,10 @@ def repin_tender(
         gemini_detection={"structure_detected": new_score >= 0.70}
     )
 
-    # 5. Anti-Poisoning Neural Guard: Only fine-tune model if new pin is verified with confidence >= 0.65
+    # 5. Anti-Poisoning Neural Guard: Only fine-tune model if new pin is verified with ultra-high confidence >= 0.90
     fine_tuned = False
     loss_val = None
-    if new_score >= 0.65 and not env_warning and new_run.verdict in ("CONSISTENT", "LIKELY CONSISTENT"):
+    if new_score >= 0.90 and not env_warning and new_run.verdict == "CONSISTENT":
         try:
             from packages.cv.structural_neural_model import structural_ranker
             neg_patch = fetch_real_satellite_patch(lat=old_coords[0], lon=old_coords[1], zoom=16, width=256, height=256) if old_coords else None
@@ -456,12 +460,12 @@ def repin_tender(
                 fine_tuned = True
                 if adaptive_info:
                     adaptive_info["neural_gradient_loss"] = round(loss_val, 4)
-                logger.info("[NeuralGuard] Fine-tune completed: loss=%.4f (target=%s)", loss_val, target_class)
+                logger.info("[NeuralGuard] High-confidence fine-tune completed: loss=%.4f (target=%s, score=%.2f)", loss_val, target_class, new_score)
         except Exception as e_ft:
             logger.warning("Online neural fine-tune error: %s", e_ft)
     else:
         logger.info(
-            "[NeuralGuard] Skipped neural gradient update: repin score (%.2f) below confidence threshold 0.65 or env warning present to prevent poisoning",
+            "[NeuralGuard] Skipped neural gradient update: repin score (%.2f) below strict confidence threshold 0.90 or env warning present to prevent poisoning",
             new_score
         )
 
@@ -999,6 +1003,7 @@ def seed_benchmark_tenders(db: Session = Depends(get_db)):
             organization=item.get("organization"),
             estimated_value=item.get("estimated_value"),
             currency=item.get("currency", "INR"),
+            region=item.get("region", "IN"),
             published_at=item.get("published_at"),
             closing_at=item.get("closing_at"),
             work_start=item.get("work_start"),

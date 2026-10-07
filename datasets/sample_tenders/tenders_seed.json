@@ -7,11 +7,12 @@
     "organization": "Ministry of Road Transport and Highways (MoRTH)",
     "estimated_value": 49880000000.0,
     "currency": "INR",
+    "region": "IN",
     "published_at": "2020-11-15",
     "closing_at": "2021-01-15",
     "work_start": "2021-02-01",
     "work_end": "2024-06-30",
-    "source_url": "https://eprocure.gov.in/eprocure/app?component=%24DirectLink&page=FrontEndTendersByOrganisation&service=direct&sp=Snhai202101",
+    "source_url": "https://eprocure.gov.in/eprocure/app?page=FrontEndTendersByOrganisation&service=direct&sp=Snhai202101",
     "project_type": "bridge",
     "project_attributes": {
       "expected_length_meters": 9760.0,
@@ -24,7 +25,7 @@
         "lon": 85.3032,
         "confidence": 0.94,
         "source": "gps",
-        "location_text": "Kacchi Dargah to Bidupur, Patna / Vaishali, Bihar",
+        "location_text": "Kacchi Dargah to Bidupur, Patna / Vaishali, Bihar, India",
         "resolution_method": "Chainage alignment and landmark coordinate resolution"
       }
     ]
@@ -37,6 +38,7 @@
     "organization": "Ministry of Road Transport and Highways",
     "estimated_value": 16500000000.0,
     "currency": "INR",
+    "region": "IN",
     "published_at": "2021-02-10",
     "closing_at": "2021-04-20",
     "work_start": "2021-06-01",
@@ -54,7 +56,7 @@
         "lon": 72.932,
         "confidence": 0.91,
         "source": "chainage",
-        "location_text": "Valsad / Palghar corridor, KM 372.00 to 396.00",
+        "location_text": "Valsad / Palghar corridor, Gujarat / Maharashtra, India",
         "resolution_method": "Chainage mapping on Bharatmala Alignment"
       }
     ]
@@ -67,6 +69,7 @@
     "organization": "Ministry of Health and Family Welfare",
     "estimated_value": 16610000000.0,
     "currency": "INR",
+    "region": "IN",
     "published_at": "2019-10-01",
     "closing_at": "2019-12-15",
     "work_start": "2020-03-01",
@@ -84,7 +87,7 @@
         "lon": 75.0118,
         "confidence": 0.95,
         "source": "gazetteer",
-        "location_text": "Vijaypur, Samba District, Jammu & Kashmir",
+        "location_text": "Vijaypur, Samba District, Jammu & Kashmir, India",
         "resolution_method": "Administrative village boundary & site masterplan"
       }
     ]
@@ -97,6 +100,7 @@
     "organization": "Government of Rajasthan / MNRE",
     "estimated_value": 22000000000.0,
     "currency": "INR",
+    "region": "IN",
     "published_at": "2018-08-15",
     "closing_at": "2018-11-30",
     "work_start": "2019-01-15",
@@ -114,7 +118,7 @@
         "lon": 71.916,
         "confidence": 0.96,
         "source": "gps",
-        "location_text": "Bhadla Village, Phalodi Tehsil, Jodhpur / Phalodi, Rajasthan",
+        "location_text": "Bhadla Village, Phalodi Tehsil, Rajasthan, India",
         "resolution_method": "Cadastral solar park boundary coordinates"
       }
     ]
@@ -127,6 +131,7 @@
     "organization": "Government of Telangana",
     "estimated_value": 32500000000.0,
     "currency": "INR",
+    "region": "IN",
     "published_at": "2016-12-05",
     "closing_at": "2017-02-28",
     "work_start": "2017-04-01",
@@ -144,8 +149,162 @@
         "lon": 80.0084,
         "confidence": 0.93,
         "source": "gps",
-        "location_text": "Medigadda, Jayashankar Bhupalpally, Telangana",
+        "location_text": "Medigadda, Jayashankar Bhupalpally, Telangana, India",
         "resolution_method": "River confluence GPS coordinates from CWC clearance"
+      }
+    ]
+  },
+  {
+    "tender_number": "USACE/NAO/HRBT-EXPANSION/2019/02",
+    "title": "Hampton Roads Bridge-Tunnel (I-64 HRBT) Expansion Project across Hampton Roads Channel",
+    "description": "Design-build procurement for 9.9 miles of highway widening, replacement of marine trestle bridges, and bored twin two-lane underwater road tunnels under the federal navigation channel.",
+    "department": "Virginia Department of Transportation (VDOT) / USACE",
+    "organization": "Federal Highway Administration (FHWA), USA",
+    "estimated_value": 38600000000.0,
+    "currency": "USD",
+    "region": "US",
+    "published_at": "2019-02-15",
+    "closing_at": "2019-04-30",
+    "work_start": "2020-10-29",
+    "work_end": "2025-11-01",
+    "source_url": "https://www.hrbtexpansion.org/procurement/rfp-notice-2019",
+    "project_type": "bridge",
+    "project_attributes": {
+      "expected_length_meters": 15900.0,
+      "structure_type": "trestle_marine_bridge_and_tunnel",
+      "water_crossing": "Hampton Roads Channel"
+    },
+    "candidate_locations": [
+      {
+        "lat": 36.9856,
+        "lon": -76.3312,
+        "confidence": 0.95,
+        "source": "gps",
+        "location_text": "Hampton Roads Channel, Hampton & Norfolk, Virginia, USA",
+        "resolution_method": "VDOT Chainage Geodetic Datum"
+      }
+    ]
+  },
+  {
+    "tender_number": "CA-HSR/CP-1/FRESNO-RIVER-VIADUCT/2018/14",
+    "title": "California High-Speed Rail Construction Package 1: Fresno River Viaduct & Trackway",
+    "description": "Design and construction of elevated high-speed rail concrete viaduct spanning the Fresno River, State Route 145, and BNSF railway corridor.",
+    "department": "California High-Speed Rail Authority (CHSRA)",
+    "organization": "Federal Railroad Administration (FRA), USA",
+    "estimated_value": 10200000000.0,
+    "currency": "USD",
+    "region": "US",
+    "published_at": "2018-05-10",
+    "closing_at": "2018-08-15",
+    "work_start": "2018-11-01",
+    "work_end": "2022-09-30",
+    "source_url": "https://hsr.ca.gov/contracting-opportunities/active-contracts/cp1",
+    "project_type": "railway",
+    "project_attributes": {
+      "expected_length_meters": 490.0,
+      "structure_type": "elevated_viaduct"
+    },
+    "candidate_locations": [
+      {
+        "lat": 36.9744,
+        "lon": -120.0658,
+        "confidence": 0.96,
+        "source": "gps",
+        "location_text": "Fresno River Crossing, Madera County, California, USA",
+        "resolution_method": "CHSRA Right-of-Way alignment"
+      }
+    ]
+  },
+  {
+    "tender_number": "ROSTRANS/KERCH-STRAIT-BRIDGE/2015/01",
+    "title": "Construction of Transport Crossing through the Kerch Strait (Crimean Bridge) Road & Rail Links",
+    "description": "Federal contract for 19 km combined 4-lane highway and double-track railway bridge spanning Kerch Strait between Taman Peninsula and Crimea, including 227m steel arch navigation spans.",
+    "department": "Federal Road Agency (Rosavtodor)",
+    "organization": "Ministry of Transport, Russian Federation",
+    "estimated_value": 22792000000.0,
+    "currency": "RUB",
+    "region": "RU",
+    "published_at": "2015-01-30",
+    "closing_at": "2015-03-15",
+    "work_start": "2015-05-01",
+    "work_end": "2019-12-23",
+    "source_url": "https://zakupki.gov.ru/epz/order/notice/ea44/view/common-info.html?regNumber=0160200000115000001",
+    "project_type": "bridge",
+    "project_attributes": {
+      "expected_length_meters": 19000.0,
+      "structure_type": "steel_arch_and_trestle_bridge",
+      "arch_span_meters": 227.0
+    },
+    "candidate_locations": [
+      {
+        "lat": 45.3012,
+        "lon": 36.5124,
+        "confidence": 0.98,
+        "source": "gps",
+        "location_text": "Kerch Strait, Taman Peninsula to Kerch, Russia",
+        "resolution_method": "Rosavtodor Geodetic Survey"
+      }
+    ]
+  },
+  {
+    "tender_number": "RUSHYDR/BOGUCHANY-DAM/2014/19",
+    "title": "Boguchany Hydroelectric Power Plant Complex on Angara River - Concrete Gravity Dam & Spillway",
+    "description": "Completion of 774-meter-long concrete gravity dam and 1,890-meter-long composite rockfill embankment with 9 radial gate spillways on the Angara River.",
+    "department": "PJSC RusHydro / UC Rusal (BEMO Project)",
+    "organization": "Federal Agency for Water Resources, Russia",
+    "estimated_value": 8900000000.0,
+    "currency": "RUB",
+    "region": "RU",
+    "published_at": "2014-04-10",
+    "closing_at": "2014-06-20",
+    "work_start": "2014-08-01",
+    "work_end": "2018-12-31",
+    "source_url": "https://zakupki.gov.ru/223/purchase/public/purchase/info/common-info.html?regNumber=31401000002",
+    "project_type": "dam",
+    "project_attributes": {
+      "expected_length_meters": 2664.0,
+      "dam_height_meters": 79.0,
+      "structure_type": "concrete_gravity_and_rockfill_dam"
+    },
+    "candidate_locations": [
+      {
+        "lat": 58.6947,
+        "lon": 99.1678,
+        "confidence": 0.94,
+        "source": "gps",
+        "location_text": "Kodinsk, Kezhemsky District, Krasnoyarsk Krai, Russia",
+        "resolution_method": "Angara Cascade Hydrological Cadastre"
+      }
+    ]
+  },
+  {
+    "tender_number": "WB/IBRD/PADMA-BRIDGE/2014/06",
+    "title": "Padma Multipurpose Bridge Project across Padma River at Mawa-Janjira",
+    "description": "Construction of 6.15 km two-level steel truss bridge carrying 4-lane highway on upper deck and single track railway on lower level across the Padma River gorge.",
+    "department": "Bangladesh Bridge Authority (BBA)",
+    "organization": "World Bank / Asian Development Bank / JICA co-monitored",
+    "estimated_value": 36000000000.0,
+    "currency": "USD",
+    "region": "GLOBAL",
+    "published_at": "2014-05-18",
+    "closing_at": "2014-08-20",
+    "work_start": "2014-11-26",
+    "work_end": "2022-06-25",
+    "source_url": "https://projects.worldbank.org/en/projects-operations/project-detail/P111019",
+    "project_type": "bridge",
+    "project_attributes": {
+      "expected_length_meters": 6150.0,
+      "structure_type": "steel_truss_multipurpose_bridge",
+      "spans_count": 41
+    },
+    "candidate_locations": [
+      {
+        "lat": 23.4772,
+        "lon": 90.2644,
+        "confidence": 0.97,
+        "source": "gps",
+        "location_text": "Mawa to Janjira, Padma River, Bangladesh",
+        "resolution_method": "BBA Master Alignment Coordinates"
       }
     ]
   }

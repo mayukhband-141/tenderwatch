@@ -32,6 +32,7 @@ class Tender(Base):
     organization = Column(String(255), nullable=True)
     estimated_value = Column(Float, nullable=True)
     currency = Column(String(10), default="INR")
+    region = Column(String(50), default="IN") # IN, US, RU, GLOBAL
     published_at = Column(Date, nullable=True)
     closing_at = Column(Date, nullable=True)
     work_start = Column(Date, nullable=True)

@@ -82,6 +82,7 @@ class TenderBase(BaseModel):
     organization: Optional[str] = None
     estimated_value: Optional[float] = None
     currency: str = "INR"
+    region: Optional[str] = "IN"
     published_at: Optional[date] = None
     closing_at: Optional[date] = None
     work_start: Optional[date] = None
