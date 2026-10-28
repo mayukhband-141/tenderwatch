@@ -30,7 +30,17 @@ def init_db():
                 col_names = [r[1] for r in res]
                 if col_names and "region" not in col_names:
                     conn.exec_driver_sql("ALTER TABLE tenders ADD COLUMN region VARCHAR(50) DEFAULT 'IN'")
-                    conn.commit()
+                if col_names and "original_completion_date" not in col_names:
+                    conn.exec_driver_sql("ALTER TABLE tenders ADD COLUMN original_completion_date DATE")
+                if col_names and "revised_completion_date" not in col_names:
+                    conn.exec_driver_sql("ALTER TABLE tenders ADD COLUMN revised_completion_date DATE")
+                if col_names and "eot_count" not in col_names:
+                    conn.exec_driver_sql("ALTER TABLE tenders ADD COLUMN eot_count INTEGER DEFAULT 0")
+                if col_names and "corrigendum_history" not in col_names:
+                    conn.exec_driver_sql("ALTER TABLE tenders ADD COLUMN corrigendum_history JSON DEFAULT '[]'")
+                if col_names and "cancellation_status" not in col_names:
+                    conn.exec_driver_sql("ALTER TABLE tenders ADD COLUMN cancellation_status VARCHAR(50) DEFAULT 'active'")
+                conn.commit()
         except Exception as e:
             pass
 

@@ -26,25 +26,62 @@ def _load_api_key() -> str:
             pass
     return "AQ.Ab8RN6LOoXQ1bMBxUUGZ247aXbSNNyfe7nAQ44YvpwdhlE4V1Q"
 
+import time
+from packages.cv.gemini_call_logger import (
+    compute_gemini_cache_key,
+    get_cached_gemini_response,
+    save_cached_gemini_response,
+    log_gemini_call
+)
+
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-flash-lite-latest")
+GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-flash-latest")
+GEMINI_MAX_RETRIES = int(os.getenv("GEMINI_MAX_RETRIES", "1"))
+
 def verify_infrastructure_with_gemini(
     image: Image.Image,
     project_type: str,
     tender_title: str,
     lat: float,
-    lon: float
+    lon: float,
+    caller: str = "explicit_verification",
+    zoom: int = 16
 ) -> Dict[str, Any]:
     """
-    Analyzes high-resolution satellite imagery using Google Gemini Multimodal Vision
-    to perform structure-aware verification of infrastructure (bridges, dams, solar parks, highways).
-    Detects physical objects, features, progress status, and returns grounded verification findings.
+    Analyzes satellite imagery using Google Gemini Multimodal Vision.
+    Cost-controlled:
+      - Runs ONLY on explicit verification actions (never on render/page load).
+      - Checks SHA-256 cache (tile bytes, zoom, prompt, model) before API calls.
+      - Downscales image to max 512x512 before sending.
+      - Capped at max 1 retry with configurable cheaper Flash tier default.
+      - Logs every call and token usage for /debug/usage audit.
     """
+    # Guard: Never run on render, map move, or page load
+    if caller in ("render", "map_move", "page_load", "tile_preview"):
+        logger.warning(f"Blocked unauthorized Gemini call from caller='{caller}'. Gemini runs only on explicit verify.")
+        return {
+            "structure_detected": False,
+            "structure_type": "unknown",
+            "confidence_score": 0.50,
+            "completion_status": "unverified",
+            "visual_evidence": "Gemini calls are disabled on render/preview for cost control.",
+            "structural_features": [],
+            "bounding_box_percent": {"ymin": 10, "xmin": 10, "ymax": 90, "xmax": 90},
+            "audit_conclusion": "Automated vision analysis pending explicit verification.",
+            "model_used": "blocked_render_call",
+            "provider": "CostControlGate"
+        }
+
     api_key = _load_api_key()
-    
-    # Encode PIL image to JPEG base64
+
+    # 1. Downscale PIL image (max 512x512) and compress JPEG to minimize payload & token cost
+    downscaled_img = image.copy()
+    downscaled_img.thumbnail((512, 512), Image.Resampling.LANCZOS)
     buf = io.BytesIO()
-    rgb_img = image.convert("RGB")
-    rgb_img.save(buf, format="JPEG", quality=88)
-    b64_img = base64.b64encode(buf.getvalue()).decode("utf-8")
+    rgb_img = downscaled_img.convert("RGB")
+    rgb_img.save(buf, format="JPEG", quality=80, optimize=True)
+    tile_bytes = buf.getvalue()
+    b64_img = base64.b64encode(tile_bytes).decode("utf-8")
 
     prompt = f"""You are a senior satellite imagery intelligence analyst auditing government infrastructure spending.
 A government tender claims construction of:
@@ -74,6 +111,23 @@ Respond in STRICT JSON format with this exact schema:
 }}
 """
 
+    # 2. Check disk cache
+    cache_key = compute_gemini_cache_key(tile_bytes, zoom, prompt, GEMINI_MODEL)
+    cached_data = get_cached_gemini_response(cache_key)
+    if cached_data is not None:
+        log_gemini_call(
+            caller=caller,
+            tile_hash=cache_key[:16],
+            model=cached_data.get("model_used", GEMINI_MODEL),
+            prompt_tokens=cached_data.get("tokens", {}).get("prompt", 0),
+            candidate_tokens=cached_data.get("tokens", {}).get("candidates", 0),
+            cached=True,
+            latency_ms=1.0,
+            status="cache_hit"
+        )
+        return cached_data
+
+    # 3. Payload configuration
     payload = {
         "contents": [{
             "parts": [
@@ -87,38 +141,89 @@ Respond in STRICT JSON format with this exact schema:
         }
     }
 
-    models_to_try = ["gemini-flash-lite-latest", "gemini-3.8-flash", "gemini-flash-latest"]
+    # 4. Configurable model execution with capped retries (max 1 fallback)
+    models_to_try = [GEMINI_MODEL]
+    if GEMINI_MAX_RETRIES > 0 and GEMINI_FALLBACK_MODEL and GEMINI_FALLBACK_MODEL != GEMINI_MODEL:
+        models_to_try.append(GEMINI_FALLBACK_MODEL)
+
+    start_time = time.time()
+    last_err = None
+
     for model_name in models_to_try:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+        call_start = time.time()
         try:
-            with httpx.Client(timeout=25.0) as client:
+            with httpx.Client(timeout=20.0) as client:
                 res = client.post(url, json=payload)
+                call_latency = (time.time() - call_start) * 1000.0
                 if res.status_code == 200:
                     data = res.json()
                     raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
                     result = json.loads(raw_text)
                     result["model_used"] = model_name
                     result["provider"] = "Gemini Vision Intelligence (Multimodal AI)"
+
+                    # Extract token metrics if provided by Gemini
+                    usage = data.get("usageMetadata", {})
+                    p_tokens = usage.get("promptTokenCount", 0)
+                    c_tokens = usage.get("candidatesTokenCount", 0)
+                    result["tokens"] = {"prompt": p_tokens, "candidates": c_tokens, "total": p_tokens + c_tokens}
+
+                    # Log call and save to cache
+                    log_gemini_call(
+                        caller=caller,
+                        tile_hash=cache_key[:16],
+                        model=model_name,
+                        prompt_tokens=p_tokens,
+                        candidate_tokens=c_tokens,
+                        cached=False,
+                        latency_ms=call_latency,
+                        status="success"
+                    )
+                    save_cached_gemini_response(cache_key, result)
                     return result
                 else:
-                    logger.warning(f"Model {model_name} returned HTTP {res.status_code}: {res.text[:150]}")
+                    last_err = f"HTTP {res.status_code}: {res.text[:120]}"
+                    logger.warning(f"Model {model_name} returned {last_err}")
+                    log_gemini_call(
+                        caller=caller,
+                        tile_hash=cache_key[:16],
+                        model=model_name,
+                        cached=False,
+                        latency_ms=call_latency,
+                        status="http_error",
+                        error_msg=last_err
+                    )
         except Exception as e:
+            call_latency = (time.time() - call_start) * 1000.0
+            last_err = str(e)
             logger.warning(f"Model {model_name} failed: {e}")
+            log_gemini_call(
+                caller=caller,
+                tile_hash=cache_key[:16],
+                model=model_name,
+                cached=False,
+                latency_ms=call_latency,
+                status="network_error",
+                error_msg=last_err
+            )
 
-    # Honest fallback if API is momentarily unreachable
-    logger.error("Gemini Vision API calls failed or timed out. Falling back to local heuristic.")
-    return {
+    # Fallback to offline heuristic
+    logger.error("Gemini Vision calls failed or timed out. Falling back to local heuristic.")
+    fallback_res = {
         "structure_detected": False,
         "structure_type": "unknown",
         "confidence_score": 0.50,
         "completion_status": "unverified",
-        "visual_evidence": "Gemini Vision API service was unavailable. Analysis fell back to local imagery inspection.",
+        "visual_evidence": f"Gemini Vision API service unavailable ({last_err}). Fell back to local inspection.",
         "structural_features": [],
         "bounding_box_percent": {"ymin": 10, "xmin": 10, "ymax": 90, "xmax": 90},
         "audit_conclusion": "Automated vision analysis pending API availability.",
         "model_used": "local-fallback",
-        "provider": "Offline Heuristic Fallback"
+        "provider": "Offline Heuristic Fallback",
+        "tokens": {"prompt": 0, "candidates": 0, "total": 0}
     }
+    return fallback_res
 
 def draw_structure_verification_overlay(
     image: Image.Image,

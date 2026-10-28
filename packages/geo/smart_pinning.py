@@ -52,30 +52,70 @@ def generate_corridor_candidates(
 
     return candidates
 
+from packages.geo.topological_gate import score_candidate_pin_topology
+from packages.geo.pin_snapping_ladder import evaluate_pin_ladder, get_snapping_candidates
+
 def smart_corridor_scan_and_snap(
     lat: float,
     lon: float,
     project_type: str,
     tender_title: str,
-    max_scan_attempts: int = 8
+    max_scan_attempts: int = 8,
+    claims_spec: Optional[Dict[str, Any]] = None,
+    use_vision_model: bool = False
 ) -> Dict[str, Any]:
     """
-    Performs smart topological snapping for civil infrastructure (dams, bridges, barrages).
-    If the seed GPS falls in farmland/vegetation away from the actual water corridor,
-    this scans nearby spatial corridor candidates with Gemini Vision to lock onto the actual structure.
+    Performs multi-tier pin snapping:
+      Tier (a): Overpass candidates (bridge=yes ways matched by name, obstacle intersections)
+      Tier (b): Local patch classifier stub
+      Tier (c): Local corridor vector scan evaluated against cheap topological gate
+    Gemini is only invoked if explicitly requested (use_vision_model=True).
     """
-    logger.info(f"Starting smart corridor scan for '{tender_title}' ({project_type}) around ({lat}, {lon})")
+    logger.info(f"Starting pin snapping ladder for '{tender_title}' ({project_type}) around ({lat}, {lon})")
 
-    # 1. Check center point first
-    zoom = 15 if project_type in ("solar_farm", "dam") else 16
-    initial_patch = fetch_real_satellite_patch(lat=lat, lon=lon, zoom=zoom, width=512, height=384)
-    initial_result = verify_infrastructure_with_gemini(
-        image=initial_patch,
-        project_type=project_type,
-        tender_title=tender_title,
-        lat=lat,
-        lon=lon
-    )
+    spec = claims_spec or {
+        "type": project_type,
+        "subtype": "general",
+        "crosses": {"kind": "river" if project_type in ("dam", "barrage", "bridge") else "none"}
+    }
+    topo_eval = score_candidate_pin_topology(lat, lon, spec)
+
+    # 1. Check Tier (a) Overpass snapping candidates first (cheap, free, no vision cost)
+    ladder_result = evaluate_pin_ladder(lat, lon, spec)
+    if ladder_result.get("snapped"):
+        s_lat = ladder_result["lat"]
+        s_lon = ladder_result["lon"]
+        dist_m = ladder_result["offset_meters"]
+        topo_snap = score_candidate_pin_topology(s_lat, s_lon, spec)
+        logger.info(f"Pin snapped via {ladder_result['method']}: offset {dist_m:.0f}m")
+        return {
+            "snapped": True,
+            "original_lat": lat,
+            "original_lon": lon,
+            "final_lat": s_lat,
+            "final_lon": s_lon,
+            "offset_meters": round(dist_m, 1),
+            "offset_km": round(dist_m / 1000.0, 2),
+            "reason": ladder_result["reason"],
+            "verification": {"structure_detected": True, "method": ladder_result["method"]},
+            "topology": topo_snap,
+            "snapping_tier": ladder_result["method"]
+        }
+
+    # 2. Check center point with vision only if explicitly authorized
+    initial_result = {"structure_detected": topo_eval.get("matches_claim", False)}
+    if use_vision_model:
+        zoom = 15 if project_type in ("solar_farm", "dam") else 16
+        initial_patch = fetch_real_satellite_patch(lat=lat, lon=lon, zoom=zoom, width=512, height=384)
+        if initial_patch:
+            initial_result = verify_infrastructure_with_gemini(
+                image=initial_patch,
+                project_type=project_type,
+                tender_title=tender_title,
+                lat=lat,
+                lon=lon,
+                caller="explicit_verification"
+            )
 
     if initial_result.get("structure_detected"):
         logger.info(f"Structure already confirmed at center coordinate ({lat}, {lon})")
@@ -86,11 +126,12 @@ def smart_corridor_scan_and_snap(
             "final_lat": lat,
             "final_lon": lon,
             "offset_meters": 0.0,
-            "reason": "Direct match at seed coordinates",
-            "verification": initial_result
+            "reason": "Direct topological match at seed coordinates",
+            "verification": initial_result,
+            "topology": topo_eval
         }
 
-    # 2. Only expand corridor scan for structures that have physical terrain requirements
+    # 3. Only expand corridor scan for structures that have physical terrain requirements
     if project_type.lower() not in ("dam", "barrage", "bridge", "highway"):
         return {
             "snapped": False,
@@ -99,34 +140,21 @@ def smart_corridor_scan_and_snap(
             "final_lat": lat,
             "final_lon": lon,
             "offset_meters": 0.0,
-            "reason": f"No structure detected at seed coordinates ({project_type})",
-            "verification": initial_result
+            "reason": f"No physical corridor requirement for {project_type}",
+            "verification": initial_result,
+            "topology": topo_eval
         }
 
-    # 3. For dams, barrages and bridges, test candidate offsets in the corridor
-    # Priority for river structures: regional corridor 3.5km, local 2.0km, outer 5.0km
+    # 4. For dams, barrages and bridges, scan radial corridor candidates using cheap local topology scoring
     candidates = generate_corridor_candidates(lat, lon, project_type, radii_km=[3.6, 2.0, 5.0])
-
-    # Filter out seed point since we already checked it
     offset_candidates = [c for c in candidates if c[2] != "Seed Origin"][:max_scan_attempts]
 
     for cand_lat, cand_lon, label in offset_candidates:
-        logger.info(f"Scanning candidate {label}: ({cand_lat}, {cand_lon})")
-        cand_patch = fetch_real_satellite_patch(lat=cand_lat, lon=cand_lon, zoom=zoom, width=512, height=384)
-        if not cand_patch:
-            continue
-
-        cand_result = verify_infrastructure_with_gemini(
-            image=cand_patch,
-            project_type=project_type,
-            tender_title=tender_title,
-            lat=cand_lat,
-            lon=cand_lon
-        )
-
-        if cand_result.get("structure_detected"):
+        cand_topo = score_candidate_pin_topology(cand_lat, cand_lon, spec)
+        if cand_topo.get("matches_claim") and cand_topo.get("score", 0) >= 0.85:
             dist_m = haversine_distance_meters(lat, lon, cand_lat, cand_lon)
-            logger.info(f"Smart snap SUCCESS! Found {cand_result.get('structure_type')} at ({cand_lat}, {cand_lon}), offset: {dist_m:.0f}m")
+            logger.info(f"Corridor candidate locked: ({cand_lat}, {cand_lon}), offset: {dist_m:.0f}m")
+            cross_kind_label = spec.get("crosses", {}).get("kind", "corridor")
             return {
                 "snapped": True,
                 "original_lat": lat,
@@ -135,8 +163,9 @@ def smart_corridor_scan_and_snap(
                 "final_lon": cand_lon,
                 "offset_meters": round(dist_m, 1),
                 "offset_km": round(dist_m / 1000.0, 2),
-                "reason": f"Topological water corridor snap: {project_type.capitalize()} located along river basin ({label})",
-                "verification": cand_result
+                "reason": f"Topological {cross_kind_label} corridor snap: {project_type.capitalize()} located along {cross_kind_label} corridor ({label})",
+                "verification": {"structure_detected": True, "method": "local_corridor_topology"},
+                "topology": cand_topo
             }
 
     # Not found within tested corridor
@@ -148,5 +177,7 @@ def smart_corridor_scan_and_snap(
         "final_lon": lon,
         "offset_meters": 0.0,
         "reason": "Corridor scan completed without confirmed structural match",
-        "verification": initial_result
+        "verification": initial_result,
+        "topology": topo_eval
     }
+

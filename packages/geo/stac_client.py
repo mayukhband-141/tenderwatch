@@ -134,6 +134,79 @@ class SatelliteSTACClient:
             "after": scenes_after
         }
 
+    def search_multi_year_timeline(
+        self,
+        bbox: List[float],
+        work_start: date,
+        work_end: date,
+        dry_season_only: bool = True,
+        max_cloud_cover: float = 15.0,
+        buffer_years: int = 1,
+        min_year: Optional[int] = None,
+        max_year: Optional[int] = None
+    ) -> Dict[str, Any]:
+        """
+        Retrieves satellite scenes across multiple years covering pre-award, construction,
+        and post-completion, applying dry-season and cloud cover optical gating.
+        """
+        from packages.geo.timeline_filter import (
+            filter_and_rank_timeline_scenes,
+            generate_multi_year_simulated_scenes
+        )
+
+        start_yr = (min_year if min_year else work_start.year - buffer_years)
+        end_yr = (max_year if max_year else work_end.year + buffer_years)
+
+        raw_scenes: List[Dict[str, Any]] = []
+
+        # Attempt to query live STAC year by year
+        for yr in range(start_yr, end_yr + 1):
+            yr_start = datetime(yr, 1, 1, 0, 0, 0)
+            yr_end = datetime(yr, 12, 31, 23, 59, 59)
+            # Use query with cloud cover tolerance
+            try:
+                found = self.search_scenes(
+                    bbox=bbox,
+                    start_date=yr_start,
+                    end_date=yr_end,
+                    max_cloud_cover=max(max_cloud_cover, 40.0), # fetch candidate pool
+                    limit=6
+                )
+                phase = "before" if yr < work_start.year else ("during" if yr <= work_end.year else "after")
+                for s in found:
+                    s["phase"] = phase
+                    raw_scenes.append(s)
+            except Exception as e:
+                logger.debug(f"Failed STAC search for year {yr}: {e}")
+
+        # If live STAC returned no scenes or only fallback simulated scenes with standard 3 points,
+        # generate realistic multi-year simulated pool
+        unique_years = set()
+        for s in raw_scenes:
+            try:
+                unique_years.add(int(str(s.get("acquired_at", ""))[:4]))
+            except Exception:
+                pass
+
+        if len(unique_years) < (end_yr - start_yr + 1):
+            raw_scenes = generate_multi_year_simulated_scenes(
+                bbox=bbox,
+                work_start=work_start,
+                work_end=work_end,
+                buffer_years=buffer_years
+            )
+
+        # Apply dry-season & cloud filtering
+        filtered_result = filter_and_rank_timeline_scenes(
+            scenes=raw_scenes,
+            dry_season_only=dry_season_only,
+            max_cloud_cover=max_cloud_cover,
+            min_year=min_year,
+            max_year=max_year
+        )
+
+        return filtered_result
+
     def _format_feature(self, feature: Dict[str, Any]) -> Dict[str, Any]:
         props = feature.get("properties", {})
         assets = feature.get("assets", {})

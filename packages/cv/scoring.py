@@ -10,7 +10,13 @@ def calculate_verification_scores(
     has_after_imagery: bool = True,
     spatial_distance_offset_meters: float = 0.0,
     expected_length_meters: Optional[float] = None,
-    expected_area_sqm: Optional[float] = None
+    expected_area_sqm: Optional[float] = None,
+    work_start: Optional[Any] = None,
+    work_end: Optional[Any] = None,
+    revised_completion_date: Optional[Any] = None,
+    eot_count: int = 0,
+    cancellation_status: str = "active",
+    current_date: Optional[Any] = None
 ) -> Dict[str, Any]:
     """
     Computes evidence scores as defined in Section 16 of TenderWatch Project Plan:
@@ -126,6 +132,24 @@ def calculate_verification_scores(
     else:
         verdict = "POTENTIAL MISMATCH"
 
+    # Contractual Status Check Gate ("Never flag a project before scheduled completion")
+    from packages.audit.status_gate import evaluate_contractual_status, enforce_status_check_gate
+    status_info = evaluate_contractual_status(
+        work_start=work_start,
+        work_end=work_end,
+        revised_end=revised_completion_date,
+        eot_count=eot_count,
+        cancellation_status=cancellation_status,
+        current_date=current_date
+    )
+    status_completion_str = structure_verification.get("completion_status", "unknown") if structure_verification else "unknown"
+    verdict, status_justification = enforce_status_check_gate(
+        preliminary_verdict=verdict,
+        status_info=status_info,
+        structure_detected=is_detected,
+        completion_status=status_completion_str
+    )
+
     return {
         "spatial_score": round(spatial_score, 2),
         "temporal_score": round(temporal_score, 2),
@@ -134,6 +158,8 @@ def calculate_verification_scores(
         "persistence_score": round(persistence_score, 2),
         "overall_score": overall_score,
         "verdict": verdict,
+        "contractual_status": status_info,
+        "status_justification": status_justification,
         "weights": {"spatial": 0.30, "temporal": 0.30, "object": 0.20, "size": 0.10, "persistence": 0.10}
     }
 
@@ -163,6 +189,21 @@ def generate_evidence_chain(
             "value": tender_claim.get("estimated_value")
         }
     })
+
+    # Contractual Timeline Claim
+    if score_data.get("contractual_status"):
+        c_status = score_data["contractual_status"]
+        evidence.append({
+            "type": "CLAIM",
+            "title": "Contractual Timeline & Status",
+            "description": f"{c_status.get('status_statement', '')} Effective target: {c_status.get('effective_completion_date', 'N/A')}.",
+            "metadata": {
+                "status_code": c_status.get("status_code"),
+                "effective_completion_date": c_status.get("effective_completion_date"),
+                "eot_count": c_status.get("eot_count", 0),
+                "is_active": c_status.get("is_contractually_active", False)
+            }
+        })
 
     # 2. OBSERVATIONS
     if structure_verification:
@@ -211,6 +252,29 @@ def generate_evidence_chain(
             "description": f"Retrieved clear satellite scenes covering search radius. Candidate regions detected: {candidate_count}.",
             "imagery_id": observation_data.get("before_scene_id", "S2A_BASELINE"),
             "metadata": {"scenes": scenes_count}
+        })
+
+    # Add Characteristics Chart Observation if available
+    chart = None
+    if structure_verification and structure_verification.get("characteristics_chart"):
+        chart = structure_verification.get("characteristics_chart")
+    elif observation_data.get("characteristics_chart"):
+        chart = observation_data.get("characteristics_chart")
+
+    if chart:
+        cue_summaries = []
+        for cue in chart:
+            cue_summaries.append(f"{cue.get('cue_name', 'Cue')}: {cue.get('measured_value', 'N/A')} [{cue.get('status', 'N/A')}]")
+        chart_desc = "Multi-cue physical audit: " + "; ".join(cue_summaries)
+        evidence.append({
+            "type": "OBSERVATION",
+            "title": "Characteristics Chart: Multi-Cue Physical Evidence",
+            "description": chart_desc,
+            "imagery_id": observation_data.get("after_scene_id", "S2_OPTICAL_HIGHRES"),
+            "metadata": {
+                "characteristics_chart": chart,
+                "cue_count": len(chart),
+            }
         })
 
     # 3. INFERENCES

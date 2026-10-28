@@ -974,6 +974,25 @@ async function selectTender(id) {
 
   // Trigger Forensic Verification
   await fetchVerification(currentTender.id);
+
+  // Fetch Multi-Year Timeline Scenes (Dry-Season Filtered)
+  loadTenderTimelineScenes(currentTender.id);
+}
+
+async function loadTenderTimelineScenes(tenderId, drySeasonOnly = true, maxCloud = 15.0) {
+  try {
+    const res = await fetch(`/api/tenders/${tenderId}/timeline-scenes?dry_season_only=${drySeasonOnly}&max_cloud_cover=${maxCloud}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const coverageEl = document.getElementById('compare-resolution-spec');
+    if (coverageEl && data.years_spanned && data.years_spanned.length > 0) {
+      coverageEl.textContent = `${data.retained_count} clear dry-season scenes (${data.years_spanned.join('–')})`;
+    }
+    return data;
+  } catch (err) {
+    console.debug("Timeline scenes load error:", err);
+    return null;
+  }
 }
 
 function refreshSatelliteImages(id) {
@@ -1147,26 +1166,19 @@ async function repinTender(lat, lon) {
     const idx = tenders.findIndex(t => t.id === currentTender.id);
     if (idx !== -1) tenders[idx] = currentTender;
 
-    refreshSatelliteImages(currentTender.id);
-    await fetchVerification(currentTender.id);
-
+    // Cost-control: Do not re-trigger Gemini on pin drop; display local topology evidence
     const noteEl = document.getElementById('snap-offset-telemetry');
     if (noteEl) {
       if (data.score_degraded || data.environmental_warning) {
         const pct = data.new_scores?.overall_score ? Math.round(data.new_scores.overall_score * 100) : 0;
-        const warnText = data.environmental_warning || `Score dropped to ${pct}%. Inconclusive structure.`;
+        const warnText = data.environmental_warning || (data.topology?.evidence?.[0]) || `Score at ${pct}%. Inconclusive alignment.`;
         noteEl.innerHTML = `
-          <span style="color: var(--status-inconclusive); font-weight: 700;">LOW COMPATIBILITY (${pct}%)</span>: ${warnText}
+          <span style="color: var(--status-inconclusive); font-weight: 700;">LOCAL TOPOLOGY CHECK (${pct}%)</span>: ${warnText}
           <button class="btn" style="padding: 2px 8px; font-size: 0.62rem; margin-left: 8px; background: #2a3548; color: #EDF0F5; border: 1px solid var(--border-subtle); cursor: pointer;" onclick="triggerRevertPin()">↺ Revert Pin</button>
         `;
       } else {
-        const a = data.adaptive_learning;
-        if (a) {
-          const feats = (a.emergent_features || []).slice(0, 2).join(', ').toUpperCase();
-          noteEl.innerHTML = `<span style="color: var(--status-consistent); font-weight: 700;">ADAPTIVE CALIBRATION (+${a.offset_km} KM)</span>: ${a.environmental_shift.toUpperCase()} | FEATURES: ${feats}`;
-        } else {
-          noteEl.innerHTML = `RE-PINNED TO [${lat.toFixed(4)}°N, ${lon.toFixed(4)}°E]`;
-        }
+        const topEv = data.topology?.evidence?.[0] || 'Physical corridor checked';
+        noteEl.innerHTML = `<span style="color: var(--status-consistent); font-weight: 700;">PIN RE-ALIGNED (+${data.offset_km} KM)</span>: ${topEv.toUpperCase()}`;
       }
     }
 
@@ -1289,13 +1301,15 @@ async function triggerVerification() {
 
 async function fetchVerification(tenderId) {
   try {
-    const res = await fetch(`/api/tenders/${tenderId}/verification-runs`, { method: 'POST' });
+    const res = await fetch(`/api/tenders/${tenderId}/verification-runs/latest`);
     if (res.ok) {
       const runData = await res.json();
-      displayVerificationResult(runData);
+      if (runData && runData.scores) {
+        displayVerificationResult(runData);
+      }
     }
   } catch (err) {
-    console.error("Error fetching verification:", err);
+    console.error("Error fetching latest verification:", err);
   }
 }
 
@@ -1338,6 +1352,9 @@ function displayVerificationResult(run) {
     if (candidateRow) candidateRow.style.display = 'none';
     if (reasonRow) reasonRow.style.display = 'none';
   }
+
+  // Populate Validation HUD Card (Physical Evidence, Error Bars & Streetview)
+  fetchValidationHudCard(currentTender ? currentTender.id : 1);
 
   // Evidence Dossier Cards with Embedded Satellite Images
   const cardsContainer = document.getElementById('evidence-cards');
@@ -1403,6 +1420,91 @@ function displayVerificationResult(run) {
     `;
     cardsContainer.appendChild(card);
   });
+}
+
+async function fetchValidationHudCard(tenderId) {
+  try {
+    const res = await fetch(`/api/tenders/${tenderId}/validation-hud`);
+    if (!res.ok) return;
+    const hud = await res.json();
+    const cardEl = document.getElementById('validation-hud-card');
+    if (!cardEl) return;
+
+    cardEl.style.display = 'block';
+
+    // Ground check badge
+    const badgeEl = document.getElementById('hud-ground-badge');
+    if (badgeEl && hud.street_level_corroboration) {
+      const sl = hud.street_level_corroboration;
+      if (sl.status === 'GROUND_LEVEL_CORROBORATED') {
+        badgeEl.textContent = `STREETVIEW: CORROBORATED (${sl.nearest_frame_m || '15'}m)`;
+        badgeEl.style.background = 'rgba(74, 140, 111, 0.2)';
+        badgeEl.style.color = 'var(--status-consistent)';
+      } else {
+        badgeEl.textContent = 'STREETVIEW: NO SEQUENCES';
+        badgeEl.style.background = 'rgba(83, 94, 114, 0.2)';
+        badgeEl.style.color = 'var(--text-tertiary)';
+      }
+    }
+
+    // Physical dimensions list
+    const dimsEl = document.getElementById('hud-dimensions-list');
+    if (dimsEl && hud.physical_dimensions) {
+      dimsEl.innerHTML = hud.physical_dimensions.map(d => `
+        <div style="display: flex; justify-content: space-between;">
+          <span style="color: var(--text-secondary);">${d.metric}:</span>
+          <span style="color: var(--accent-blue-lt); font-weight: 700;">${d.value_with_error}</span>
+        </div>
+      `).join('');
+    }
+
+    // Status statement
+    const statEl = document.getElementById('hud-status-statement');
+    if (statEl) {
+      const cStat = hud.contractual_status || {};
+      statEl.innerHTML = `
+        <strong style="color: var(--text-primary);">${hud.defensible_summary}</strong><br>
+        <span style="color: var(--text-tertiary);">Status: ${cStat.status_code || 'IN_PROGRESS'} (Target: ${cStat.effective_target_date || 'N/A'}, EOTs: ${cStat.eot_count || 0})</span>
+      `;
+    }
+
+    // Shadow ML Pipeline evaluation readout
+    const shadowRow = document.getElementById('hud-shadow-ml-row');
+    if (shadowRow) {
+      try {
+        const shadowRes = await fetch(`/api/tenders/${tenderId}/shadow-audit`);
+        if (shadowRes.ok) {
+          const shadowData = await shadowRes.json();
+          if (shadowData.logs && shadowData.logs.length > 0) {
+            const latestLog = shadowData.logs[0];
+            shadowRow.style.display = 'block';
+            if (latestLog.ml_probability !== null) {
+              const delta = latestLog.divergence_delta !== null ? latestLog.divergence_delta.toFixed(2) : '0.00';
+              const alertBadge = latestLog.requires_auditor_review
+                ? `<span style="color: var(--status-mismatch); font-weight: 700;">⚠ AUDITOR REVIEW FLAG (Δ=${delta} ≥ 0.35)</span>`
+                : `<span style="color: var(--status-consistent);">CONGRUENT (Δ=${delta})</span>`;
+              shadowRow.innerHTML = `
+                <div style="display: flex; justify-content: space-between;">
+                  <span>SHADOW ML (LightGBM): <strong>${(latestLog.ml_probability * 100).toFixed(1)}%</strong></span>
+                  <span>${alertBadge}</span>
+                </div>
+              `;
+            } else {
+              shadowRow.innerHTML = `
+                <span style="color: var(--text-tertiary);">SHADOW ML: Cold-Start Data Curation Active (12-D Payload Logged)</span>
+              `;
+            }
+          } else {
+            shadowRow.style.display = 'none';
+          }
+        }
+      } catch (se) {
+        shadowRow.style.display = 'none';
+      }
+    }
+  } catch (err) {
+    console.debug("Validation HUD fetch error:", err);
+  }
 }
 
 function setScoreBar(id, val) {

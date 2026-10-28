@@ -113,3 +113,43 @@ This starts:
 - `POST /api/tenders/{id}/verification-runs` — Run automated satellite verification
 - `GET /api/verification-runs/{id}` — Retrieve audit scores and evidence chain
 - `GET /docs` — Interactive OpenAPI Swagger UI
+
+---
+
+## ⚙️ Configuration Flags
+
+| Variable | Default | Description |
+|---|---|---|
+| `ENABLE_TOPOLOGICAL_GATE` | `true` | Soft topological pre-screening gate against OpenStreetMap / Overpass. Scores candidate pins against declared physical obstacles (waterway, railway, road, canal) without hard-failing. |
+| `OVERPASS_API_URL` | `https://overpass-api.de/api/interpreter` | Overpass API endpoint for querying regional physical topological features. Cached locally to `cache/overpass/`. |
+| `GEMINI_MODEL` | `gemini-flash-lite-latest` | Default multimodal vision model for explicit verification. Configured to cheaper Flash tier for cost control. |
+| `GEMINI_FALLBACK_MODEL` | `gemini-flash-latest` | Single optional fallback model when primary model fails. |
+| `GEMINI_MAX_RETRIES` | `1` | Strict cap on API retries to prevent runaway cost loops. |
+| `FORCE_GEMINI_VERIFICATION` | `false` | When false, Gemini is invoked only when multi-cue rule score is ambiguous ($0.35 \le S \le 0.70$). When true, forces Gemini on all runs. |
+| `DEFAULT_SENSOR` | `sentinel-2` | Satellite sensor context for Ground Sample Distance resolution capping (`sentinel-2` = 10.0 m/px, `esri` = 0.6 m/px, etc.). |
+
+### 📐 Ground-Resolution Scaling & Physical Metrics
+All image change detections compute:
+- **Nominal vs Effective GSD (m/px)**: Calculated via $156543.03392 \times \cos(\text{lat}) / 2^z$, clamped to sensor native physical resolution limits.
+- **Physical Error Bounds**: All reported dimensions, areas, and lane widths include explicit 1-pixel discretisation error bars (e.g. `420 +/- 8 m`).
+- **Contour Morphometrics**: Oriented bounding rectangle, perimeter, aspect ratio, solidity (area / convex hull), and estimated lane cross-checks.
+
+### 📊 Characteristics Chart & Multi-Cue Evidence Vector
+A 5-factor physical evidence vector evaluates every candidate pin before invoking generative models:
+1. **Ground Scale**: Measured span/area vs claims specification with error propagation.
+2. **Shadow & Height Inversion**: Solar elevation calculated via NOAA ephemeris equations; height inverted via $h = L \times \tan(\alpha)$ with explicit error bounds ($14.8 \pm 3.1\text{ m}$).
+3. **Footprint Morphometry**: Aspect ratio, solidity, and orientation checked against civil structure envelopes.
+4. **Topological Crossing**: Alignment against OSM waterway, railway, highway, and existing bridge vectors.
+5. **Multi-temporal Persistence**: Intensity shifts across pre-construction, active construction, and post-construction scenes.
+
+Generates a transparent per-cue Characteristics Chart in the Section 17 audit dossier. If composite rule score is confident ($S \ge 0.70$ or $S < 0.35$), the decision is defensibly made without invoking generative vision APIs.
+
+### 📜 Corrigendum Crawler & Contractual Status Gate
+- **Strict Defensibility Rule**: Never flags a project as `POTENTIAL_MISMATCH` before its contractual (or revised) completion date.
+- **Date Drift Tracking**: Chronologically audits official corrigenda, addenda, and Extension of Time (EOT) notices (`eot_count`, `revised_completion_date`, `corrigendum_history`).
+- **Dynamic STAC Window**: Extends Copernicus STAC temporal search window dynamically when an approved EOT shifts the contractual finish date into the future.
+- **Legal In-Progress Guard**: If `current_date < effective_completion_date`, preliminary mismatches are automatically guarded to `INCONCLUSIVE` with explicit audit statement: `STATUS: IN_PROGRESS (scheduled completion YYYY-MM-DD, N corrigenda noted)`.
+
+
+
+

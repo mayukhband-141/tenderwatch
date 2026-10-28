@@ -37,6 +37,11 @@ class Tender(Base):
     closing_at = Column(Date, nullable=True)
     work_start = Column(Date, nullable=True)
     work_end = Column(Date, nullable=True)
+    original_completion_date = Column(Date, nullable=True)
+    revised_completion_date = Column(Date, nullable=True)
+    eot_count = Column(Integer, default=0)
+    corrigendum_history = Column(JSON, default=list)
+    cancellation_status = Column(String(50), default="active") # active, cancelled, retendered
     source_url = Column(String(1000), nullable=True)
     raw_document_uri = Column(String(1000), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -161,3 +166,45 @@ class Evidence(Base):
     metadata_json = Column(JSON, default=dict)
 
     verification_run = relationship("VerificationRun", back_populates="evidence")
+
+class PinCorrectionReview(Base):
+    """
+    Review table for user-corrected and snapped pins.
+    Anti-poisoning guard: Corrections are stored with status='pending_review'
+    and are NOT admitted to training until manually reviewed.
+    """
+    __tablename__ = "pin_correction_reviews"
+
+    id = Column(Integer, primary_key=True, index=True)
+    tender_id = Column(Integer, ForeignKey("tenders.id"), nullable=False)
+    original_lat = Column(Float, nullable=False)
+    original_lon = Column(Float, nullable=False)
+    corrected_lat = Column(Float, nullable=False)
+    corrected_lon = Column(Float, nullable=False)
+    user = Column(String(100), default="anonymous_user")
+    method = Column(String(100), default="manual_drag") # manual_drag, overpass_candidate, local_patch_classifier
+    timestamp = Column(DateTime, default=datetime.utcnow)
+    status = Column(String(50), default="pending_review") # pending_review, approved, rejected
+    reviewed_at = Column(DateTime, nullable=True)
+    metadata_json = Column(JSON, default=dict)
+
+class AuditShadowLog(Base):
+    """
+    Divergence Logging & Audit Store for the parallel Shadow ML pipeline.
+    Stores physical feature vectors, rule scores, LightGBM probability,
+    and divergence delta to flag anomalous or high-divergence records for L3/L4 review.
+    """
+    __tablename__ = "audit_shadow_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    tender_id = Column(Integer, ForeignKey("tenders.id"), nullable=False, index=True)
+    feature_vector = Column(JSON, nullable=False)
+    rule_score = Column(Float, nullable=False)
+    rule_verdict = Column(String(50), nullable=False)
+    gemini_called = Column(Integer, default=0)
+    ml_probability = Column(Float, nullable=True)
+    divergence_delta = Column(Float, nullable=True, index=True)
+    requires_auditor_review = Column(Integer, default=0, index=True)
+    model_version = Column(String(100), default="lightgbm-shadow-v0.1.0-cold")
+    timestamp = Column(DateTime, default=datetime.utcnow, index=True)
+

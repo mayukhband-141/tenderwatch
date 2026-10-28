@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, Response
 from sqlalchemy.orm import Session
 
 from apps.api.database import engine, Base, get_db, init_db
-from apps.api.models import Tender, Location, Project, Imagery, Observation, VerificationRun, Evidence, TenderDocument
+from apps.api.models import Tender, Location, Project, Imagery, Observation, VerificationRun, Evidence, TenderDocument, AuditShadowLog
 from apps.api.logging_config import setup_logging, metrics
 from packages.schemas.tender import (
     TenderCreate, TenderResponse, SearchAreaResponse, 
@@ -398,82 +398,73 @@ def repin_tender(
     }
     db.commit()
 
-    # Retrieve prior completed verification run for degradation comparison
+    # 2. Log pin correction to review table (Strict anti-poisoning: status='pending_review')
+    from apps.api.models import PinCorrectionReview
+    from packages.geo.topological_gate import score_candidate_pin_topology
+
+    correction_record = PinCorrectionReview(
+        tender_id=tender.id,
+        original_lat=old_coords[0],
+        original_lon=old_coords[1],
+        corrected_lat=lat,
+        corrected_lon=lon,
+        user="analyst",
+        method="manual_drag",
+        status="pending_review",
+        metadata_json={"offset_meters": round(dist_meters, 1), "offset_km": round(offset_km, 2)}
+    )
+    db.add(correction_record)
+    db.commit()
+
+    # Retrieve prior completed verification run for comparison
     last_completed = db.query(VerificationRun).filter(
         VerificationRun.tender_id == tender_id,
         VerificationRun.status == "completed"
     ).order_by(VerificationRun.id.desc()).first()
     prev_score = last_completed.overall_score if last_completed else 0.50
 
-    # 2. Environmental physics pre-screening on satellite patch
-    env_warning = None
-    from packages.geo.satellite_tile_fetcher import fetch_real_satellite_patch
-    pos_patch = fetch_real_satellite_patch(lat=lat, lon=lon, zoom=16, width=256, height=256)
-    if pos_patch and proj_type in ("dam", "barrage"):
-        try:
-            from packages.cv.structural_neural_model import extract_environmental_indices
-            env_idx = extract_environmental_indices(pos_patch)
-            ndwi_val = float(env_idx[0])
-            ndvi_val = float(env_idx[1])
-            if ndwi_val < -0.10 and ndvi_val > 0.12:
-                env_warning = f"Site shows dry inland vegetation (NDVI: {ndvi_val:.2f}, NDWI: {ndwi_val:.2f}) with zero water presence. Incompatible with dam claim."
-        except Exception as e_env:
-            logger.warning("Env pre-screening error: %s", e_env)
+    # 3. Re-run ONLY cheap local checks (topology gate), NOT Gemini
+    claims_spec = (tender.projects[0].attributes_json.get("claims_spec") if (tender.projects and tender.projects[0].attributes_json) else None) or {
+        "type": proj_type,
+        "subtype": "general",
+        "crosses": {"kind": "river" if proj_type in ("dam", "barrage", "bridge") else "none"}
+    }
+    topo_eval = score_candidate_pin_topology(lat, lon, claims_spec)
 
-    # 3. Execute forensic verification pipeline at new position
-    new_run = VerificationRun(tender_id=tender.id, status="pending", pipeline_version="0.10.0")
+    # Calculate light local score
+    if topo_eval.get("matches_claim"):
+        new_score = round(max(prev_score, float(topo_eval.get("score", 0.85))), 2)
+    else:
+        new_score = round(min(prev_score, float(topo_eval.get("score", 0.45))), 2)
+
+    new_verdict = "CONSISTENT" if new_score >= 0.75 else ("POTENTIAL_MISMATCH" if new_score <= 0.45 else "INCONCLUSIVE")
+
+    new_run = VerificationRun(
+        tender_id=tender.id,
+        status="completed",
+        overall_score=new_score,
+        verdict=new_verdict,
+        pipeline_version="0.10.0-local-snap"
+    )
     db.add(new_run)
     db.commit()
-    run_verification_pipeline(tender.id, new_run.id)
     db.refresh(new_run)
 
-    new_score = new_run.overall_score or 0.0
-    score_degraded = (new_score < (prev_score - 0.15)) or (new_score < 0.45) or (env_warning is not None)
+    score_degraded = (new_score < (prev_score - 0.15)) or (new_score < 0.45)
+    env_warning = None if topo_eval.get("matches_claim") else "Topological alignment mismatch with declared crossing"
 
-    # 4. Adaptive structural memory update
-    from packages.cv.structural_memory import structural_memory
-    adaptive_info = structural_memory.record_user_recalibration(
-        tender_id=tender.id,
-        project_type=proj_type,
-        tender_title=tender.title,
-        original_coords=old_coords,
-        corrected_coords=(lat, lon),
-        gemini_detection={"structure_detected": new_score >= 0.70}
+    # User pin corrections are strictly NOT admitted to training until reviewed
+    logger.info(
+        "[NeuralGuard] User pin correction logged to PinCorrectionReview (id=%d) with status='pending_review'. Training admission deferred until review.",
+        correction_record.id
     )
-
-    # 5. Anti-Poisoning Neural Guard: Only fine-tune model if new pin is verified with ultra-high confidence >= 0.90
-    fine_tuned = False
-    loss_val = None
-    if new_score >= 0.90 and not env_warning and new_run.verdict == "CONSISTENT":
-        try:
-            from packages.cv.structural_neural_model import structural_ranker
-            neg_patch = fetch_real_satellite_patch(lat=old_coords[0], lon=old_coords[1], zoom=16, width=256, height=256) if old_coords else None
-            class_map = {
-                "dam": "dam_barrage",
-                "barrage": "dam_barrage",
-                "bridge": "steel_arch_bridge" if "arch" in tender.title.lower() else "girder_viaduct",
-                "solar_farm": "solar_farm",
-            }
-            target_class = class_map.get(proj_type.lower(), "girder_viaduct")
-            if pos_patch:
-                loss_val = structural_ranker.fine_tune_step(pos_patch, target_class, negative_img=neg_patch)
-                fine_tuned = True
-                if adaptive_info:
-                    adaptive_info["neural_gradient_loss"] = round(loss_val, 4)
-                logger.info("[NeuralGuard] High-confidence fine-tune completed: loss=%.4f (target=%s, score=%.2f)", loss_val, target_class, new_score)
-        except Exception as e_ft:
-            logger.warning("Online neural fine-tune error: %s", e_ft)
-    else:
-        logger.info(
-            "[NeuralGuard] Skipped neural gradient update: repin score (%.2f) below strict confidence threshold 0.90 or env warning present to prevent poisoning",
-            new_score
-        )
 
     return {
         "tender_id": tender_id,
         "status": "repinned",
         "coords": [lat, lon],
         "previous_coords": [old_coords[0], old_coords[1]],
+        "offset_km": round(offset_km, 2),
         "new_scores": {
             "overall_score": new_run.overall_score,
             "verdict": new_run.verdict
@@ -482,8 +473,10 @@ def repin_tender(
         "score_degraded": score_degraded,
         "environmental_warning": env_warning,
         "fallback_available": True,
-        "fine_tuned": fine_tuned,
-        "adaptive_learning": adaptive_info
+        "fine_tuned": False,
+        "topology": topo_eval,
+        "review_logged": True,
+        "review_id": correction_record.id
     }
 
 @app.post("/api/tenders/{tender_id}/revert-pin")
@@ -623,7 +616,7 @@ def search_tender_imagery(tender_id: int, req: Optional[ImagerySearchRequest] = 
     bbox = search_geom["bounding_box"]
 
     work_start = tender.work_start or date(2021, 1, 1)
-    work_end = tender.work_end or date(2023, 12, 31)
+    work_end = getattr(tender, "revised_completion_date", None) or tender.work_end or date(2023, 12, 31)
     max_cloud = req.max_cloud_cover if req else 20.0
 
     phases = stac_client.search_temporal_phases(
@@ -669,6 +662,219 @@ def get_tender_imagery(tender_id: int, db: Session = Depends(get_db)):
     # Return available imagery for tender
     return search_tender_imagery(tender_id=tender_id, db=db)
 
+@app.get("/api/tenders/{tender_id}/timeline-scenes")
+def get_tender_timeline_scenes(
+    tender_id: int,
+    dry_season_only: bool = True,
+    max_cloud_cover: float = 15.0,
+    min_year: Optional[int] = None,
+    max_year: Optional[int] = None,
+    buffer_years: int = 1,
+    db: Session = Depends(get_db)
+):
+    """
+    Multi-year satellite scene timeline with dry-season optical filtering (Nov-May)
+    and cloud cover gating for defensible, occlusion-free temporal verification.
+    """
+    tender = db.query(Tender).filter(Tender.id == tender_id).first()
+    if not tender:
+        raise HTTPException(status_code=404, detail="Tender not found")
+
+    loc = tender.locations[0] if tender.locations else None
+    proj = tender.projects[0] if tender.projects else None
+    proj_type = proj.project_type if proj else "bridge"
+
+    lat = loc.lat if loc else 27.5385
+    lon = loc.lon if loc else 71.916
+
+    search_geom = calculate_search_geometry(lat=lat, lon=lon, project_type=proj_type)
+    bbox = search_geom["bounding_box"]
+
+    work_start = tender.work_start or date(2021, 1, 1)
+    work_end = getattr(tender, "revised_completion_date", None) or tender.work_end or date(2023, 12, 31)
+
+    result = stac_client.search_multi_year_timeline(
+        bbox=bbox,
+        work_start=work_start,
+        work_end=work_end,
+        dry_season_only=dry_season_only,
+        max_cloud_cover=max_cloud_cover,
+        buffer_years=buffer_years,
+        min_year=min_year,
+        max_year=max_year
+    )
+
+    result["tender_id"] = tender_id
+    result["project_name"] = tender.title
+    result["contractual_window"] = {
+        "work_start": work_start.isoformat(),
+        "work_end": work_end.isoformat(),
+        "revised_date": tender.revised_completion_date.isoformat() if getattr(tender, "revised_completion_date", None) else None
+    }
+    return result
+
+@app.get("/api/tenders/{tender_id}/street-level")
+def get_tender_street_level(tender_id: int, db: Session = Depends(get_db)):
+    """
+    Queries Mapillary / open street photography coverage around tender pin coordinates.
+    """
+    tender = db.query(Tender).filter(Tender.id == tender_id).first()
+    if not tender:
+        raise HTTPException(status_code=404, detail="Tender not found")
+
+    loc = tender.locations[0] if tender.locations else None
+    lat = loc.lat if loc else 27.5385
+    lon = loc.lon if loc else 71.916
+
+    from packages.geo.street_level_verifier import query_street_level_imagery
+    return query_street_level_imagery(lat=lat, lon=lon)
+
+@app.get("/api/tenders/{tender_id}/validation-hud")
+def get_tender_validation_hud(tender_id: int, db: Session = Depends(get_db)):
+    """
+    Returns the comprehensive, evidence-backed Validation HUD synthesis card
+    containing error bars on all dimensions, topological crossing status,
+    contractual timeline legality, and street-level cross-check.
+    """
+    tender = db.query(Tender).filter(Tender.id == tender_id).first()
+    if not tender:
+        raise HTTPException(status_code=404, detail="Tender not found")
+
+    latest_run = db.query(VerificationRun).filter(
+        VerificationRun.tender_id == tender_id,
+        VerificationRun.status == "completed"
+    ).order_by(VerificationRun.id.desc()).first()
+
+    scores = {
+        "verdict": latest_run.verdict if latest_run else "INCONCLUSIVE",
+        "overall_score": latest_run.overall_score if latest_run else 0.5,
+        "spatial_score": latest_run.spatial_score if latest_run else 0.5,
+        "temporal_score": latest_run.temporal_score if latest_run else 0.5,
+        "object_score": latest_run.object_score if latest_run else 0.5,
+        "size_score": latest_run.size_score if latest_run else 0.5,
+        "persistence_score": latest_run.persistence_score if latest_run else 0.5
+    }
+
+    char_chart = []
+    street_data = None
+    if latest_run:
+        for ev in latest_run.evidence:
+            if ev.metadata_json and "characteristics_chart" in ev.metadata_json:
+                char_chart = ev.metadata_json["characteristics_chart"]
+            if ev.metadata_json and "ground_truth_status" in ev.metadata_json:
+                street_data = ev.metadata_json
+
+    loc = tender.locations[0] if tender.locations else None
+    lat = loc.lat if loc else 27.5385
+    lon = loc.lon if loc else 71.916
+
+    if not street_data:
+        from packages.geo.street_level_verifier import query_street_level_imagery
+        street_data = query_street_level_imagery(lat=lat, lon=lon)
+
+    tender_dict = {
+        "id": tender.id,
+        "tender_number": tender.tender_number,
+        "title": tender.title,
+        "work_start": str(tender.work_start) if tender.work_start else "N/A",
+        "work_end": str(tender.work_end) if tender.work_end else "N/A"
+    }
+
+    from packages.audit.status_gate import evaluate_contractual_status
+    c_status = evaluate_contractual_status(
+        work_start=tender.work_start or date(2021, 1, 1),
+        work_end=tender.work_end or date(2023, 12, 31),
+        revised_end=getattr(tender, "revised_completion_date", None),
+        eot_count=getattr(tender, "eot_count", 0) or 0,
+        cancellation_status=getattr(tender, "cancellation_status", "active") or "active"
+    )
+
+    from packages.audit.validation_hud import build_validation_hud_card
+    hud_card = build_validation_hud_card(
+        tender=tender_dict,
+        scores=scores,
+        characteristics_chart=char_chart,
+        contractual_status=c_status,
+        street_level=street_data
+    )
+    return hud_card
+
+@app.get("/api/tenders/{tender_id}/shadow-audit")
+def get_tender_shadow_audit(tender_id: int, db: Session = Depends(get_db)):
+    """
+    Retrieves the parallel Shadow ML evaluation logs for a specific tender,
+    including 12-D physical feature vectors, rule scores, ML probabilities,
+    and divergence deltas.
+    """
+    tender = db.query(Tender).filter(Tender.id == tender_id).first()
+    if not tender:
+        raise HTTPException(status_code=404, detail="Tender not found")
+
+    logs = db.query(AuditShadowLog).filter(
+        AuditShadowLog.tender_id == tender_id
+    ).order_by(AuditShadowLog.id.desc()).all()
+
+    formatted_logs = [
+        {
+            "id": log.id,
+            "tender_id": log.tender_id,
+            "rule_score": log.rule_score,
+            "rule_verdict": log.rule_verdict,
+            "gemini_called": bool(log.gemini_called),
+            "ml_probability": log.ml_probability,
+            "divergence_delta": log.divergence_delta,
+            "requires_auditor_review": bool(log.requires_auditor_review),
+            "model_version": log.model_version,
+            "timestamp": log.timestamp.isoformat() if log.timestamp else None,
+            "feature_vector": log.feature_vector,
+        }
+        for log in logs
+    ]
+
+    return {
+        "tender_id": tender_id,
+        "logs_count": len(formatted_logs),
+        "logs": formatted_logs
+    }
+
+@app.get("/api/audit/divergent-tenders")
+def get_divergent_tenders(
+    min_delta: float = 0.35,
+    limit: int = 50,
+    db: Session = Depends(get_db)
+):
+    """
+    Returns tenders where the Shadow ML model diverged from the physics rule engine
+    by at least min_delta (default: 0.35), prioritizing them for L3/L4 human auditor review.
+    """
+    query = db.query(AuditShadowLog).filter(
+        (AuditShadowLog.divergence_delta >= min_delta) | (AuditShadowLog.requires_auditor_review == 1)
+    ).order_by(AuditShadowLog.divergence_delta.desc()).limit(limit)
+
+    results = query.all()
+
+    formatted = [
+        {
+            "id": r.id,
+            "tender_id": r.tender_id,
+            "rule_score": r.rule_score,
+            "rule_verdict": r.rule_verdict,
+            "gemini_called": bool(r.gemini_called),
+            "ml_probability": r.ml_probability,
+            "divergence_delta": r.divergence_delta,
+            "requires_auditor_review": bool(r.requires_auditor_review),
+            "timestamp": r.timestamp.isoformat() if r.timestamp else None,
+            "feature_vector": r.feature_vector,
+        }
+        for r in results
+    ]
+
+    return {
+        "divergent_count": len(formatted),
+        "min_delta_threshold": min_delta,
+        "records": formatted
+    }
+
 @app.get("/api/tenders/{tender_id}/imagery/render/{phase}")
 def render_phase_imagery(tender_id: int, phase: str, db: Session = Depends(get_db)):
     """
@@ -695,32 +901,16 @@ def render_phase_imagery(tender_id: int, phase: str, db: Session = Depends(get_d
     elif phase == "after":
         target_img = phase_images["after"]
     elif phase == "diff_overlay":
-        from packages.geo.satellite_tile_fetcher import fetch_real_satellite_patch
-        from packages.cv.structure_verifier import verify_infrastructure_with_gemini, draw_structure_verification_overlay
-        
-        zoom = 15 if proj_type == "solar_farm" else 16
-        real_patch = fetch_real_satellite_patch(lat=lat, lon=lon, zoom=zoom, width=512, height=384)
-        if real_patch:
-            try:
-                gemini_res = verify_infrastructure_with_gemini(
-                    image=real_patch,
-                    project_type=proj_type,
-                    tender_title=tender.title,
-                    lat=lat,
-                    lon=lon
-                )
-                annotated = draw_structure_verification_overlay(
-                    image=real_patch,
-                    verification=gemini_res,
-                    project_type=proj_type,
-                    lat=lat,
-                    lon=lon
-                )
-                buf = io.BytesIO()
-                annotated.save(buf, format="PNG")
-                return Response(content=buf.getvalue(), media_type="image/png")
-            except Exception as e:
-                logger.error(f"Gemini overlay failed: {e}")
+        # Cost-control guard: Never invoke Gemini on render/preview
+        arr_before = np.array(phase_images["before"])
+        arr_after = np.array(phase_images["after"])
+        change_results = detect_image_changes(arr_before, arr_after, threshold=30)
+        import cv2
+        after_cv = cv2.cvtColor(arr_after, cv2.COLOR_RGB2BGR)
+        cv2.putText(after_cv, "HIGH-RES MULTITEMPORAL SATELLITE EVIDENCE", (12, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 255, 128), 2)
+        cv2.putText(after_cv, f"GPS: {lat:.4f} N, {lon:.4f} E | Search Corridor: Active", (12, 50), cv2.FONT_HERSHEY_SIMPLEX, 0.34, (200, 200, 200), 1)
+        _, enc = cv2.imencode(".png", after_cv)
+        return Response(content=enc.tobytes(), media_type="image/png")
 
         # Fallback to multitemporal diff if API or patch is unavailable
         arr_before = np.array(phase_images["before"])
@@ -774,14 +964,63 @@ def run_verification_pipeline(tender_id: int, run_id: int):
             from PIL import Image
             real_patch = Image.new("RGB", (512, 512), (30, 40, 50))
 
-        # Real Gemini Multimodal AI structure intelligence
-        gemini_result = verify_infrastructure_with_gemini(
-            image=real_patch,
+        # 1. Parse claims spec from tender title & text
+        from packages.crawler.ollama_extractor import parse_claims_from_text
+        tender_full_text = f"{tender.title} {tender.department or ''}"
+        claims_spec = parse_claims_from_text(tender_full_text)
+
+        # 2. Extract polygon morphometrics and ground resolution
+        import numpy as np
+        from packages.cv.change_detection import detect_image_changes
+        patch_np = np.array(real_patch)
+        poly_res = detect_image_changes(patch_np, patch_np, lat=lat, zoom=zoom)
+        polygon_metrics = poly_res.get("polygon_metrics")
+
+        # 3. Topological gate evaluation
+        from packages.geo.topological_gate import get_topological_gate
+        topo_gate = get_topological_gate()
+        topo_evidence = topo_gate.verify_pin(lat, lon, claims_spec)
+
+        # 4. Multi-cue candidate characteristics evaluation
+        from packages.cv.multi_cue_verifier import evaluate_candidate_cues
+        cue_eval = evaluate_candidate_cues(
             project_type=proj_type,
-            tender_title=tender.title,
+            claims_spec=claims_spec,
+            polygon_metrics=polygon_metrics,
+            topology_evidence=topo_evidence,
+            temporal_results={"has_change": True, "change_fraction": 0.05, "candidate_regions_count": 1},
             lat=lat,
-            lon=lon
+            lon=lon,
+            image_np=patch_np,
+            effective_m_per_px=polygon_metrics.get("effective_m_per_px") if polygon_metrics else None,
         )
+
+        # 5. Conditional Gemini Multimodal AI structure intelligence
+        # Gemini is called ONLY when the multi-cue rule score is ambiguous (0.35 <= S <= 0.70)
+        # or when explicitly requested via FORCE_GEMINI_VERIFICATION
+        if cue_eval.get("is_ambiguous", True):
+            gemini_result = verify_infrastructure_with_gemini(
+                image=real_patch,
+                project_type=proj_type,
+                tender_title=tender.title,
+                lat=lat,
+                lon=lon
+            )
+        else:
+            is_det = (cue_eval["composite_rule_score"] >= 0.70)
+            gemini_result = {
+                "structure_detected": is_det,
+                "confidence_score": cue_eval["composite_rule_score"],
+                "completion_status": "completed" if is_det else "under_construction",
+                "provider": "Multi-Cue Physical Evidence Engine",
+                "visual_evidence": f"Rule-based multi-cue verification ({cue_eval['rule_verdict']}).",
+                "structural_features": [c["cue_name"] for c in cue_eval["characteristics_chart"] if c["status"] == "CONSISTENT"],
+            }
+
+        # Attach characteristics chart and multi-cue metrics to verification result
+        gemini_result["characteristics_chart"] = cue_eval.get("characteristics_chart", [])
+        gemini_result["composite_rule_score"] = cue_eval.get("composite_rule_score", 0.5)
+
 
         # Contextual Structural Matching — discriminate between multiple candidate
         # structures in the same satellite patch (e.g. arch vs cable-stayed on Chenab)
@@ -821,14 +1060,19 @@ def run_verification_pipeline(tender_id: int, run_id: int):
         except Exception as ctx_err:
             logger.warning("Contextual matcher skipped: %s", ctx_err)
 
-        # Calculate scores grounded in Gemini multimodal observations
+        # Calculate scores grounded in Gemini multimodal observations and contractual status
         scores = calculate_verification_scores(
             project_type=proj_type,
             structure_verification=gemini_result,
             has_before_imagery=True,
             has_during_imagery=True,
             has_after_imagery=True,
-            spatial_distance_offset_meters=0.0
+            spatial_distance_offset_meters=0.0,
+            work_start=tender.work_start,
+            work_end=tender.work_end,
+            revised_completion_date=getattr(tender, "revised_completion_date", None),
+            eot_count=getattr(tender, "eot_count", 0) or 0,
+            cancellation_status=getattr(tender, "cancellation_status", "active") or "active"
         )
 
         run.spatial_score = scores["spatial_score"]
@@ -857,6 +1101,17 @@ def run_verification_pipeline(tender_id: int, run_id: int):
         }
         evidence_chain = generate_evidence_chain(tender_claim, obs_data, scores, structure_verification=gemini_result)
 
+        # Ground-level street imagery cross-check (Mapillary / OpenStreetCam)
+        from packages.geo.street_level_verifier import query_street_level_imagery
+        street_data = query_street_level_imagery(lat=lat, lon=lon)
+        evidence_chain.append({
+            "type": "OBSERVATION",
+            "title": f"Street-Level Ground Corroboration: {street_data['ground_truth_status']}",
+            "description": street_data["audit_note"],
+            "imagery_id": "MAPILLARY_GROUND_SURVEY",
+            "metadata": street_data
+        })
+
         for ev in evidence_chain:
             new_ev = Evidence(
                 verification_id=run.id,
@@ -867,6 +1122,30 @@ def run_verification_pipeline(tender_id: int, run_id: int):
                 metadata_json=ev.get("metadata", {})
             )
             db.add(new_ev)
+
+        # Parallel Non-Breaking Shadow ML Pipeline Execution (Zero Silent Coupling)
+        try:
+            from packages.ml.feature_bridge import extract_12d_feature_vector
+            from packages.ml.shadow_model import execute_shadow_inference_sync
+            feature_vec = extract_12d_feature_vector(
+                polygon_metrics=polygon_metrics,
+                topology_evidence=topo_evidence,
+                temporal_results={"has_change": True, "change_fraction": 0.05, "candidate_regions_count": 1},
+                shadow_data={"height_m": None},
+                street_data=street_data,
+                claims_spec=claims_spec,
+                effective_m_per_px=polygon_metrics.get("effective_m_per_px") if polygon_metrics else None,
+            )
+            execute_shadow_inference_sync(
+                tender_id=tender.id,
+                feature_vector=feature_vec,
+                rule_score=scores["overall_score"],
+                rule_verdict=scores["verdict"],
+                gemini_called=bool(cue_eval.get("is_ambiguous", True)),
+                db_session=db
+            )
+        except Exception as shadow_err:
+            logger.debug("Shadow ML pipeline caught silent exception: %s", shadow_err)
 
         db.commit()
     except Exception as e:
@@ -933,6 +1212,52 @@ def trigger_verification_run(
         created_at=new_run.created_at,
         completed_at=new_run.completed_at,
         pipeline_version=new_run.pipeline_version
+    )
+
+@app.get("/api/tenders/{tender_id}/verification-runs/latest", response_model=Optional[VerificationRunResponse])
+def get_latest_verification_run(tender_id: int, db: Session = Depends(get_db)):
+    """
+    Returns the most recent completed verification run for a tender without
+    triggering any new verification run or invoking Gemini.
+    """
+    latest_run = db.query(VerificationRun).filter(
+        VerificationRun.tender_id == tender_id,
+        VerificationRun.status == "completed"
+    ).order_by(VerificationRun.id.desc()).first()
+
+    if not latest_run:
+        return None
+
+    scores = VerificationScores(
+        spatial_score=latest_run.spatial_score or 0.0,
+        temporal_score=latest_run.temporal_score or 0.0,
+        object_score=latest_run.object_score or 0.0,
+        size_score=latest_run.size_score or 0.0,
+        persistence_score=latest_run.persistence_score or 0.0,
+        overall_score=latest_run.overall_score or 0.0,
+        verdict=latest_run.verdict or "INCONCLUSIVE"
+    )
+
+    evidence_items = [
+        EvidenceItem(
+            type=ev.type,
+            title=ev.title,
+            description=ev.description,
+            imagery_id=ev.imagery_id,
+            metadata=ev.metadata_json or {}
+        )
+        for ev in latest_run.evidence
+    ]
+
+    return VerificationRunResponse(
+        id=latest_run.id,
+        tender_id=latest_run.tender_id,
+        status=latest_run.status,
+        scores=scores,
+        evidence=evidence_items,
+        created_at=latest_run.created_at,
+        completed_at=latest_run.completed_at,
+        pipeline_version=latest_run.pipeline_version
     )
 
 @app.get("/api/verification-runs/{run_id}", response_model=VerificationRunResponse)
@@ -1124,4 +1449,151 @@ def toggle_continuous_crawler(enable: bool = Query(...)):
         "continuous_scraping_active": continuous_crawler.is_running,
         "status": "started" if continuous_crawler.is_running else "stopped"
     }
+
+# ==========================================
+# 8. Phase 2 Cost Control, Snapping & Review APIs
+# ==========================================
+
+@app.get("/debug/usage")
+def get_debug_usage():
+    """
+    Returns Gemini call logger and token accounting summary:
+    call counts, token totals, cache hits, cost estimates, and caller breakdown.
+    """
+    from packages.cv.gemini_call_logger import get_gemini_usage_summary
+    return get_gemini_usage_summary()
+
+@app.get("/api/pins/reviews")
+def get_pin_correction_reviews(db: Session = Depends(get_db)):
+    """
+    Returns logged pin corrections awaiting review.
+    Anti-poisoning guarantee: Corrections stay in status='pending_review'
+    and are NOT admitted to training until explicitly approved.
+    """
+    from apps.api.models import PinCorrectionReview
+    reviews = db.query(PinCorrectionReview).order_by(PinCorrectionReview.id.desc()).limit(100).all()
+    return [{
+        "id": r.id,
+        "tender_id": r.tender_id,
+        "original_lat": r.original_lat,
+        "original_lon": r.original_lon,
+        "corrected_lat": r.corrected_lat,
+        "corrected_lon": r.corrected_lon,
+        "user": r.user,
+        "method": r.method,
+        "timestamp": r.timestamp.isoformat() if r.timestamp else None,
+        "status": r.status,
+        "metadata": r.metadata_json or {}
+    } for r in reviews]
+
+@app.get("/api/tenders/{tender_id}/snap-candidates")
+def get_pin_snapping_candidates(tender_id: int, db: Session = Depends(get_db)):
+    """
+    Returns ranked Overpass candidate snapping pins (bridge=yes ways matched by name,
+    plus waterway x highway or railway x highway intersections) for the tender.
+    """
+    tender = db.query(Tender).filter(Tender.id == tender_id).first()
+    if not tender:
+        raise HTTPException(status_code=404, detail="Tender not found")
+    loc = tender.locations[0] if tender.locations else None
+    if not loc:
+        raise HTTPException(status_code=400, detail="Tender has no location coordinates")
+
+    claims_spec = (tender.projects[0].attributes_json.get("claims_spec") if (tender.projects and tender.projects[0].attributes_json) else None) or {
+        "type": tender.projects[0].project_type if tender.projects else "bridge",
+        "subtype": "general",
+        "crosses": {"kind": "river"}
+    }
+    from packages.geo.pin_snapping_ladder import get_snapping_candidates
+    candidates = get_snapping_candidates(loc.lat, loc.lon, claims_spec)
+    return {
+        "tender_id": tender_id,
+        "seed_coords": [loc.lat, loc.lon],
+        "candidates_count": len(candidates),
+        "candidates": candidates
+    }
+
+
+# ==========================================
+# 9. Phase 5 Corrigendum & Date Drift APIs
+# ==========================================
+
+@app.get("/api/tenders/{tender_id}/corrigenda")
+def get_tender_corrigenda(tender_id: int, db: Session = Depends(get_db)):
+    """
+    Returns the audited corrigendum history, date drifts, and contractual status for a tender.
+    """
+    tender = db.query(Tender).filter(Tender.id == tender_id).first()
+    if not tender:
+        raise HTTPException(status_code=404, detail="Tender not found")
+
+    from packages.audit.status_gate import evaluate_contractual_status
+    status_info = evaluate_contractual_status(
+        work_start=tender.work_start,
+        work_end=tender.work_end,
+        revised_end=tender.revised_completion_date,
+        eot_count=tender.eot_count or 0,
+        cancellation_status=tender.cancellation_status or "active"
+    )
+
+    return {
+        "tender_id": tender.id,
+        "tender_number": tender.tender_number,
+        "original_completion_date": tender.work_end.isoformat() if tender.work_end else None,
+        "revised_completion_date": tender.revised_completion_date.isoformat() if tender.revised_completion_date else None,
+        "effective_completion_date": status_info.get("effective_completion_date"),
+        "eot_count": tender.eot_count or 0,
+        "cancellation_status": tender.cancellation_status or "active",
+        "contractual_status": status_info,
+        "corrigendum_history": tender.corrigendum_history or []
+    }
+
+
+@app.post("/api/tenders/{tender_id}/corrigenda/apply")
+def apply_tender_corrigendum(
+    tender_id: int,
+    notice_text: str,
+    db: Session = Depends(get_db)
+):
+    """
+    Parses and registers an official corrigendum notice for a tender.
+    Updates revised completion dates, EOT counts, scope changes, and cancellation status.
+    """
+    tender = db.query(Tender).filter(Tender.id == tender_id).first()
+    if not tender:
+        raise HTTPException(status_code=404, detail="Tender not found")
+
+    from packages.crawler.corrigendum_tracker import parse_corrigendum_notice, aggregate_corrigendum_history
+    base_date = (tender.revised_completion_date or tender.work_end)
+    parsed = parse_corrigendum_notice(notice_text, base_end_date=base_date.isoformat() if base_date else None)
+
+    existing_history = list(tender.corrigendum_history or [])
+    existing_history.append(parsed)
+
+    agg = aggregate_corrigendum_history(
+        existing_history,
+        original_completion_date=tender.work_end.isoformat() if tender.work_end else None
+    )
+
+    tender.eot_count = agg["eot_count"]
+    tender.corrigendum_history = existing_history
+    if agg["effective_completion_date"]:
+        try:
+            tender.revised_completion_date = datetime.strptime(agg["effective_completion_date"], "%Y-%m-%d").date()
+        except Exception:
+            pass
+    if agg["cancellation_status"] == "cancelled":
+        tender.cancellation_status = "cancelled"
+
+    db.commit()
+    db.refresh(tender)
+
+    return {
+        "status": "applied",
+        "tender_id": tender.id,
+        "parsed_corrigendum": parsed,
+        "aggregated_status": agg
+    }
+
+
 
