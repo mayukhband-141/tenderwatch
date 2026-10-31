@@ -135,13 +135,18 @@ def calculate_height_from_shadow(
     solar_elevation_deg: float,
     shadow_length_err_m: float = 1.0,
     solar_elevation_err_deg: float = 1.0,
+    terrain_slope_gradient: Optional[float] = None,
+    terrain_slope_err: float = 0.0,
+    enable_slope_correction: bool = False,
 ) -> Dict[str, Any]:
     """
     Computes structure height h from shadow length L and solar elevation alpha:
-      h = L * tan(alpha)
+      Flat terrain: h = L * tan(alpha)
+      Sloped terrain (slope gradient s = tan(theta) along shadow direction):
+        h = L * (tan(alpha) + s)
 
     Error propagation:
-      dh = sqrt( (tan(alpha) * dL)^2 + (L * sec^2(alpha) * d_alpha_rad)^2 )
+      dh = sqrt( (tan(alpha) * dL)^2 + (L * sec^2(alpha) * d_alpha_rad)^2 + (L * d_s)^2 )
     """
     if shadow_length_m <= 0:
         return {
@@ -167,18 +172,23 @@ def calculate_height_from_shadow(
     cos_alpha = math.cos(alpha_rad)
     sec2_alpha = 1.0 / (cos_alpha**2)
 
-    height_m = shadow_length_m * tan_alpha
+    # Apply slope correction only when enabled and slope is provided
+    s = float(terrain_slope_gradient) if (enable_slope_correction and terrain_slope_gradient is not None) else 0.0
+    effective_tan = tan_alpha + s
+    height_m = max(0.0, shadow_length_m * effective_tan)
 
     d_alpha_rad = math.radians(solar_elevation_err_deg)
     term_L = (tan_alpha * shadow_length_err_m) ** 2
     term_alpha = (shadow_length_m * sec2_alpha * d_alpha_rad) ** 2
-    height_err_m = math.sqrt(term_L + term_alpha)
+    term_slope = ((shadow_length_m * terrain_slope_err) ** 2) if (enable_slope_correction and terrain_slope_err > 0.0) else 0.0
+
+    height_err_m = math.sqrt(term_L + term_alpha + term_slope)
 
     # Format cleanly with explicit error bounds
     h_rounded = round(height_m, 1)
     err_rounded = max(0.5, round(height_err_m, 1))
 
-    return {
+    res = {
         "height_m": round(height_m, 2),
         "height_err_m": round(height_err_m, 2),
         "height_formatted": f"{h_rounded} +/- {err_rounded} m",
@@ -188,6 +198,16 @@ def calculate_height_from_shadow(
         "is_valid": True,
         "reason": "Defensible shadow-to-height inversion with error propagation",
     }
+
+    if enable_slope_correction and terrain_slope_gradient is not None:
+        flat_height_m = shadow_length_m * tan_alpha
+        res["terrain_slope_applied"] = True
+        res["terrain_slope_gradient"] = round(s, 4)
+        res["slope_height_delta_m"] = round(height_m - flat_height_m, 2)
+    else:
+        res["terrain_slope_applied"] = False
+
+    return res
 
 
 def estimate_shadow_from_patch(
