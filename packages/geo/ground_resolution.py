@@ -141,3 +141,53 @@ def compare_measured_against_claim(
         "within_tolerance": within_tol,
         "status": "consistent_dimension" if within_tol else "dimension_discrepancy"
     }
+
+
+def calculate_polygon_metrics(
+    contour: Any,
+    effective_m_per_px: float = 0.6
+) -> Dict[str, Any]:
+    """
+    Computes physical dimensions and morphometric ratios from an OpenCV contour:
+    length, width, aspect ratio, area, solidity.
+    """
+    import cv2
+    import numpy as np
+
+    if contour is None or len(contour) < 3:
+        return {
+            "is_valid": False,
+            "physical_length_m": 0.0,
+            "physical_width_m": 0.0,
+            "aspect_ratio": 1.0,
+            "solidity": 0.0,
+            "physical_area_sqm": 0.0
+        }
+
+    c_area = float(cv2.contourArea(contour))
+    hull = cv2.convexHull(contour)
+    hull_area = float(cv2.contourArea(hull))
+    solidity = round(c_area / hull_area, 3) if hull_area > 0 else 1.0
+
+    rect = cv2.minAreaRect(contour)
+    (cx, cy), (rw, rh), angle = rect
+    length_px = float(max(rw, rh))
+    width_px = float(min(rw, rh))
+    aspect_ratio = round(length_px / max(1.0, width_px), 2)
+
+    length_m = round(length_px * effective_m_per_px, 1)
+    width_m = round(width_px * effective_m_per_px, 1)
+    area_sqm = round(c_area * (effective_m_per_px ** 2), 1)
+    length_err_m = max(1.5, round(effective_m_per_px * 1.5, 1))
+
+    return {
+        "is_valid": True,
+        "physical_length_m": length_m,
+        "physical_length_err_m": length_err_m,
+        "physical_width_m": width_m,
+        "aspect_ratio": aspect_ratio,
+        "solidity": solidity,
+        "physical_area_sqm": area_sqm,
+        "pixel_area": c_area
+    }
+
