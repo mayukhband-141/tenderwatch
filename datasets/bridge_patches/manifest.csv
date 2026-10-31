@@ -1,0 +1,9 @@
+id,lat,lon,label,osm_id,way_type,name,region,source
+SMP-0001,25.61,85.205,BRIDGE,1001001,bridge,Patna Ganga Corridor Way Span,Patna Ganga Corridor,OpenStreetMap_Seeded
+SMP-0002,25.625,85.22,NO_BRIDGE,2001001,waterway,Patna Ganga Corridor Open Corridor,Patna Ganga Corridor,OpenStreetMap_Seeded
+SMP-0003,28.68,77.24,BRIDGE,1001003,bridge,Delhi Yamuna Corridor Way Span,Delhi Yamuna Corridor,OpenStreetMap_Seeded
+SMP-0004,28.695,77.255,NO_BRIDGE,2001003,waterway,Delhi Yamuna Corridor Open Corridor,Delhi Yamuna Corridor,OpenStreetMap_Seeded
+SMP-0005,22.585,88.345,BRIDGE,1001005,bridge,Kolkata Hooghly Corridor Way Span,Kolkata Hooghly Corridor,OpenStreetMap_Seeded
+SMP-0006,22.6,88.36,NO_BRIDGE,2001005,waterway,Kolkata Hooghly Corridor Open Corridor,Kolkata Hooghly Corridor,OpenStreetMap_Seeded
+SMP-0007,25.31,83.01,BRIDGE,1001007,bridge,Varanasi Ganga Corridor Way Span,Varanasi Ganga Corridor,OpenStreetMap_Seeded
+SMP-0008,25.325,83.025,NO_BRIDGE,2001007,waterway,Varanasi Ganga Corridor Open Corridor,Varanasi Ganga Corridor,OpenStreetMap_Seeded
