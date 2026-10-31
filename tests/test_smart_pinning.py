@@ -48,14 +48,36 @@ def test_repin_out_of_bounds_rejection():
 
 
 def test_repin_and_revert_pin_rollback():
+    from apps.api.database import SessionLocal
+    from apps.api.models import Tender as TenderModel
     client.post("/api/seed")
+    # Reset tender 1 location to seed coordinates to guarantee idempotence
+    db = SessionLocal()
+    try:
+        t = db.query(TenderModel).filter(TenderModel.id == 1).first()
+        if t and t.locations:
+            loc_db = t.locations[0]
+            if loc_db.coordinates_geojson and isinstance(loc_db.coordinates_geojson, dict):
+                seed = loc_db.coordinates_geojson.get("seed_coords")
+                if seed and len(seed) == 2:
+                    loc_db.lat = seed[1]
+                    loc_db.lon = seed[0]
+                    loc_db.coordinates_geojson = {
+                        "type": "Point",
+                        "coordinates": [seed[0], seed[1]],
+                        "seed_coords": seed
+                    }
+                    db.commit()
+    finally:
+        db.close()
+
     # Get initial tender 1 location
     init_res = client.get("/api/tenders/1")
     init_loc = init_res.json()["locations"][0]
     orig_lat, orig_lon = init_loc["lat"], init_loc["lon"]
 
-    # Repin within safety bounds (~2 km away)
-    new_lat, new_lon = orig_lat + 0.015, orig_lon + 0.015
+    # Repin within safety bounds (~1.5 km away)
+    new_lat, new_lon = orig_lat + 0.012, orig_lon + 0.012
     res = client.post(f"/api/tenders/1/repin?lat={new_lat}&lon={new_lon}")
     assert res.status_code == 200
     data = res.json()

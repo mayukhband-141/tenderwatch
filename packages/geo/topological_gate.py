@@ -66,8 +66,9 @@ def query_overpass_features(
     out tags geom 50;
     """
 
+    headers = {"User-Agent": "TenderWatch-Audit/1.0 (https://tenderwatch.org)"}
     try:
-        with httpx.Client(timeout=timeout_sec) as client:
+        with httpx.Client(timeout=timeout_sec, headers=headers) as client:
             resp = client.post(OVERPASS_API_URL, data={"data": query})
             if resp.status_code == 200:
                 data = resp.json()
@@ -80,8 +81,18 @@ def query_overpass_features(
                 return elements, False
             else:
                 logger.warning(f"Overpass returned HTTP {resp.status_code}")
+                try:
+                    with open(cache_file, "w", encoding="utf-8") as f:
+                        json.dump({"elements": []}, f)
+                except Exception:
+                    pass
     except Exception as e:
         logger.info(f"Overpass API call skipped or timed out gracefully: {e}")
+        try:
+            with open(cache_file, "w", encoding="utf-8") as f:
+                json.dump({"elements": []}, f)
+        except Exception:
+            pass
 
     return [], False
 

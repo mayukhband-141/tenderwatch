@@ -24,7 +24,11 @@ from packages.geo.timeline_filter import (
     get_season_name,
     compute_scene_quality_score,
     filter_and_rank_timeline_scenes,
-    generate_multi_year_simulated_scenes
+    generate_multi_year_simulated_scenes,
+    bucket_scenes_by_year,
+    generate_year_median_composite,
+    build_year_wise_timeline_composites,
+    fetch_esri_wayback_confirmation
 )
 from packages.geo.stac_client import SatelliteSTACClient
 
@@ -181,3 +185,162 @@ def test_quality_scoring_calculation():
     assert score_clear_dry > score_cloudy_dry
     assert score_clear_dry > score_clear_monsoon
     assert 0.0 <= score_clear_dry <= 1.0
+
+
+# ======================================================================
+# Task A Tests: Year Bucketing, Missing Year Handling, and Disk Cache Hit
+# ======================================================================
+
+def test_year_bucketing():
+    """
+    Validates that candidate satellite scenes across multiple calendar years
+    are grouped into correct discrete year buckets.
+    """
+    sample_scenes = [
+        {"scene_id": "S2_2020_1", "acquired_at": "2020-02-14T00:00:00Z", "cloud_cover": 2.0},
+        {"scene_id": "S2_2020_2", "acquired_at": "2020-11-20T00:00:00Z", "cloud_cover": 5.0},
+        {"scene_id": "S2_2021_1", "acquired_at": "2021-03-10T00:00:00Z", "cloud_cover": 8.0},
+        {"scene_id": "S2_2023_1", "acquired_at": "2023-01-05T00:00:00Z", "cloud_cover": 1.5},
+    ]
+
+    buckets = bucket_scenes_by_year(sample_scenes)
+    assert 2020 in buckets
+    assert 2021 in buckets
+    assert 2023 in buckets
+    assert 2022 not in buckets
+
+    assert len(buckets[2020]) == 2
+    assert len(buckets[2021]) == 1
+    assert len(buckets[2023]) == 1
+    assert buckets[2020][0]["scene_id"] == "S2_2020_1"
+
+
+def test_missing_or_cloudy_year_handling():
+    """
+    Validates graceful handling when a calendar year in the span has:
+    1. Zero scenes registered.
+    2. All scenes in that year occluded by clouds (> 15%).
+    3. All scenes in that year falling in monsoon months (Jun-Sep).
+    Must return status='no_clean_scene' with informative message and NOT crash.
+    """
+    # Case 1: All scenes in 2021 are monsoon/cloudy
+    bad_scenes_2021 = [
+        {"scene_id": "S2_WET_1", "acquired_at": "2021-07-15T00:00:00Z", "cloud_cover": 4.0},  # monsoon
+        {"scene_id": "S2_CLOUD_1", "acquired_at": "2021-01-10T00:00:00Z", "cloud_cover": 45.0}, # cloudy
+    ]
+
+    res = generate_year_median_composite(
+        year=2021,
+        scenes_for_year=bad_scenes_2021,
+        dry_season_only=True,
+        max_cloud_cover=15.0
+    )
+
+    assert res["status"] == "no_clean_scene"
+    assert res["clean_scene_count"] == 0
+    assert res["message"] == "no clean scene"
+    assert res["composite_path"] is None
+    assert res["quality_score"] == 0.0
+
+    # Case 2: Multi-year timeline builder with an entirely missing intermediate year (2022)
+    scenes_span = [
+        {"scene_id": "S2_2020", "acquired_at": "2020-02-10T00:00:00Z", "cloud_cover": 3.0},
+        {"scene_id": "S2_2023", "acquired_at": "2023-03-15T00:00:00Z", "cloud_cover": 4.0},
+    ]
+
+    full_timeline = build_year_wise_timeline_composites(
+        scenes=scenes_span,
+        min_year=2020,
+        max_year=2023,
+        dry_season_only=True,
+        max_cloud_cover=15.0
+    )
+
+    assert full_timeline["years"] == [2020, 2021, 2022, 2023]
+    # 2020 & 2023 should have clean composites
+    assert full_timeline["composites"]["2020"]["status"] == "available"
+    assert full_timeline["composites"]["2023"]["status"] == "available"
+    # 2021 & 2022 were missing/clean scene absent, but handled without error
+    assert full_timeline["composites"]["2021"]["status"] == "no_clean_scene"
+    assert full_timeline["composites"]["2022"]["status"] == "no_clean_scene"
+    assert full_timeline["clean_years_count"] == 2
+    assert full_timeline["missing_years_count"] == 2
+
+
+def test_timeline_composite_cache_hit(tmp_path):
+    """
+    Validates on-disk caching of dry-season median composites:
+    1. First call generates composite and writes to disk.
+    2. Second call detects cached file and returns cached=True.
+    """
+    clean_scenes = [
+        {"scene_id": "S2_A", "acquired_at": "2022-01-10T00:00:00Z", "cloud_cover": 2.0},
+        {"scene_id": "S2_B", "acquired_at": "2022-02-20T00:00:00Z", "cloud_cover": 5.0},
+    ]
+
+    custom_cache = str(tmp_path / "test_composites")
+
+    # Pass 1: Generate fresh composite
+    run_1 = generate_year_median_composite(
+        year=2022,
+        scenes_for_year=clean_scenes,
+        lat=25.6,
+        lon=85.1,
+        project_type="bridge",
+        cache_dir=custom_cache,
+        force_refresh=False
+    )
+
+    assert run_1["status"] == "available"
+    assert run_1["cached"] is False
+    assert run_1["composite_path"] is not None
+    assert os.path.exists(run_1["composite_path"])
+
+    # Pass 2: Second retrieval should result in cache hit
+    run_2 = generate_year_median_composite(
+        year=2022,
+        scenes_for_year=clean_scenes,
+        lat=25.6,
+        lon=85.1,
+        project_type="bridge",
+        cache_dir=custom_cache,
+        force_refresh=False
+    )
+
+    assert run_2["status"] == "available"
+    assert run_2["cached"] is True
+    assert "cached composite" in run_2["message"]
+    assert run_2["composite_path"] == run_1["composite_path"]
+
+
+def test_api_timeline_composites_and_wayback_endpoints():
+    """
+    Validates FastAPI endpoints:
+    - GET /api/tenders/{id}/timeline-composites
+    - GET /api/tenders/{id}/wayback-confirmation
+    - GET /api/composites/{filename}
+    """
+    tenders_res = client.get("/api/tenders")
+    assert tenders_res.status_code == 200
+    tenders = tenders_res.json()
+    assert len(tenders) > 0
+    t_id = tenders[0]["id"]
+
+    # 1. Timeline composites endpoint
+    comp_res = client.get(f"/api/tenders/{t_id}/timeline-composites?dry_season_only=true")
+    assert comp_res.status_code == 200
+    comp_data = comp_res.json()
+    assert comp_data["tender_id"] == t_id
+    assert "years" in comp_data
+    assert "composites" in comp_data
+    assert len(comp_data["years"]) > 0
+
+    # 2. Wayback confirmation on explicit user action
+    wb_res = client.get(f"/api/tenders/{t_id}/wayback-confirmation?year=2022")
+    assert wb_res.status_code == 200
+    wb_data = wb_res.json()
+    assert wb_data["tender_id"] == t_id
+    assert wb_data["year"] == 2022
+    assert wb_data["explicit_action_logged"] is True
+    assert "ground_sample_distance_m" in wb_data
+
