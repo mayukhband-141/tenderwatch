@@ -50,8 +50,15 @@ function initMap() {
     maxZoom: 19
   });
 
+  // 4. Optional Google Satellite Basemap (loaded only when selected from layer switcher, Esri remains default)
+  const googleSatellite = L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+    attribution: 'Imagery © Google',
+    maxZoom: 20
+  });
+
   const baseMaps = {
     "High-Res Satellite (Esri)": esriSatellite,
+    "Google Satellite (Optional)": googleSatellite,
     "Vector Dark (CARTO)": cartoLayer,
     "OpenStreetMap": osmLayer
   };
@@ -933,13 +940,18 @@ async function selectTender(id) {
 
   // Ground Truth Verification Link
   const gmapsLink = document.getElementById('ov-gmaps-link');
+  const staticMapBtn = document.getElementById('btn-load-staticmap');
+  const staticMapWrap = document.getElementById('static-map-preview-wrap');
   if (gmapsLink && loc) {
     gmapsLink.href = `https://www.google.com/maps/@${loc.lat},${loc.lon},16z/data=!3m1!1e3`;
     gmapsLink.innerHTML = `Verify Ground Truth [${loc.lat.toFixed(4)}°N, ${loc.lon.toFixed(4)}°E]`;
     gmapsLink.style.display = 'inline-flex';
+    if (staticMapBtn) staticMapBtn.style.display = 'inline-flex';
   } else if (gmapsLink) {
     gmapsLink.style.display = 'none';
+    if (staticMapBtn) staticMapBtn.style.display = 'none';
   }
+  if (staticMapWrap) staticMapWrap.style.display = 'none';
 
   // Telemetry Note
   const noteEl = document.getElementById('snap-offset-telemetry');
@@ -1013,7 +1025,228 @@ function refreshSatelliteImages(id) {
   }
 
   setTimeout(() => updateCurtainPosition(50), 100);
+
+  // Load Year-wise Timeline Composites (Phase 6 / Task A)
+  loadYearTimelineComposites(id);
 }
+
+let activeTimelineComposites = null;
+
+async function loadYearTimelineComposites(tenderId) {
+  const slider = document.getElementById('timeline-year-slider');
+  const minLabel = document.getElementById('slider-min-year-label');
+  const maxLabel = document.getElementById('slider-max-year-label');
+  const badge = document.getElementById('timeline-slider-year-badge');
+  const cacheStatus = document.getElementById('timeline-composite-cache-status');
+
+  if (!slider) return;
+
+  try {
+    if (cacheStatus) cacheStatus.textContent = 'FETCHING COMPOSITES...';
+    const res = await fetch(`/api/tenders/${tenderId}/timeline-composites`);
+    if (!res.ok) {
+      if (cacheStatus) cacheStatus.textContent = 'TIMELINE N/A';
+      return;
+    }
+    const data = await res.json();
+    activeTimelineComposites = data;
+
+    const years = data.years || [];
+    if (years.length > 0) {
+      const minYr = Math.min(...years);
+      const maxYr = Math.max(...years);
+      slider.min = minYr;
+      slider.max = maxYr;
+      if (minLabel) minLabel.textContent = minYr;
+      if (maxLabel) maxLabel.textContent = maxYr;
+
+      // Select the latest year by default
+      const defaultYr = maxYr;
+      slider.value = defaultYr;
+      handleYearSliderChange(defaultYr);
+    }
+  } catch (err) {
+    console.debug('Failed to load timeline composites:', err);
+    if (cacheStatus) cacheStatus.textContent = 'OFFLINE';
+  }
+}
+
+function handleYearSliderChange(yearVal) {
+  const yr = parseInt(yearVal, 10);
+  const badge = document.getElementById('timeline-slider-year-badge');
+  const img = document.getElementById('img-year-composite');
+  const placeholder = document.getElementById('year-composite-placeholder');
+  const sceneBadge = document.getElementById('year-composite-badge');
+  const cacheStatus = document.getElementById('timeline-composite-cache-status');
+
+  if (badge) badge.textContent = `Year: ${yr}`;
+
+  if (!activeTimelineComposites || !activeTimelineComposites.composites) {
+    return;
+  }
+
+  const comp = activeTimelineComposites.composites[String(yr)];
+  if (!comp) {
+    if (img) img.style.display = 'none';
+    if (placeholder) {
+      placeholder.textContent = `No scene records registered for ${yr}`;
+      placeholder.style.display = 'block';
+    }
+    if (sceneBadge) sceneBadge.style.display = 'none';
+    if (cacheStatus) cacheStatus.textContent = 'STATUS: UNKNOWN';
+    return;
+  }
+
+  if (comp.status === 'available' && comp.composite_filename) {
+    if (img) {
+      img.src = `/api/composites/${comp.composite_filename}?t=${Date.now()}`;
+      img.style.display = 'block';
+    }
+    if (placeholder) placeholder.style.display = 'none';
+    if (sceneBadge) {
+      sceneBadge.textContent = `${yr} Dry-Season Median | ${comp.clean_scene_count} scene(s) | Score: ${comp.quality_score || 0.9}`;
+      sceneBadge.style.display = 'block';
+    }
+    if (cacheStatus) {
+      cacheStatus.textContent = comp.cached ? 'DISK CACHE: HIT' : 'DISK CACHE: SAVED';
+    }
+  } else {
+    // Missing or cloudy year: handle gracefully without crashing
+    if (img) img.style.display = 'none';
+    if (placeholder) {
+      placeholder.innerHTML = `<span style="color: var(--status-inconclusive); font-weight: 600;">NO CLEAN SCENE AVAILABLE</span><br><span style="font-size: 0.58rem; color: var(--text-tertiary);">${comp.message || 'Monsoon cloud cover exceeded threshold'} (${yr})</span>`;
+      placeholder.style.display = 'block';
+    }
+    if (sceneBadge) {
+      sceneBadge.textContent = `No Clean Scene (${yr})`;
+      sceneBadge.style.display = 'block';
+    }
+    if (cacheStatus) {
+      cacheStatus.textContent = 'DISK CACHE: NO SCENE';
+    }
+  }
+}
+
+async function requestWaybackConfirmation() {
+  if (!currentTender) return;
+  const slider = document.getElementById('timeline-year-slider');
+  const yr = slider ? parseInt(slider.value, 10) : 2022;
+  const cacheStatus = document.getElementById('timeline-composite-cache-status');
+  const img = document.getElementById('img-year-composite');
+  const placeholder = document.getElementById('year-composite-placeholder');
+  const sceneBadge = document.getElementById('year-composite-badge');
+
+  if (cacheStatus) cacheStatus.textContent = `REQUESTING WAYBACK (${yr})...`;
+
+  try {
+    const res = await fetch(`/api/tenders/${currentTender.id}/wayback-confirmation?year=${yr}`);
+    if (!res.ok) {
+      if (cacheStatus) cacheStatus.textContent = 'WAYBACK UNAVAILABLE';
+      return;
+    }
+    const data = await res.json();
+    if (data.status === 'confirmed' && data.composite_filename) {
+      if (img) {
+        img.src = `/api/composites/${data.composite_filename}?t=${Date.now()}`;
+        img.style.display = 'block';
+      }
+      if (placeholder) placeholder.style.display = 'none';
+      if (sceneBadge) {
+        sceneBadge.textContent = `Esri Wayback High-Res 0.6m | ${yr} Confirmed`;
+        sceneBadge.style.display = 'block';
+      }
+      if (cacheStatus) {
+        cacheStatus.textContent = data.cached ? 'WAYBACK: DISK HIT' : 'WAYBACK: CONFIRMED';
+      }
+    } else {
+      if (cacheStatus) cacheStatus.textContent = 'WAYBACK: NO TILE';
+    }
+  } catch (err) {
+    console.debug('Wayback confirmation error:', err);
+    if (cacheStatus) cacheStatus.textContent = 'WAYBACK ERROR';
+  }
+}
+
+// Google Street View Human Evidence Lookup (Item A)
+async function checkGoogleStreetView() {
+  if (!currentTender) return;
+  const statusBadge = document.getElementById('gsv-status-badge');
+  const dateSpan = document.getElementById('gsv-capture-date');
+  const previewWrap = document.getElementById('gsv-preview-container');
+  const thumbImg = document.getElementById('gsv-thumb-img');
+  const bearingTag = document.getElementById('gsv-bearing-tag');
+  const disclaimer = document.getElementById('gsv-compliance-disclaimer');
+  const btn = document.getElementById('btn-check-streetview');
+
+  if (statusBadge) statusBadge.textContent = 'CHECKING...';
+  if (btn) btn.disabled = true;
+
+  try {
+    const res = await fetch(`/api/tenders/${currentTender.id}/google-streetview-metadata`);
+    if (!res.ok) {
+      if (statusBadge) statusBadge.textContent = 'UNAVAILABLE';
+      if (disclaimer) disclaimer.textContent = 'Google Street View lookup failed or is disabled.';
+      return;
+    }
+    const data = await res.json();
+    if (data.coverage === 'available') {
+      if (statusBadge) {
+        statusBadge.textContent = 'COVERAGE CONFIRMED';
+        statusBadge.style.color = 'var(--status-consistent)';
+      }
+      if (dateSpan) dateSpan.textContent = `Date: ${data.capture_date || 'Unknown'}`;
+      if (bearingTag) bearingTag.textContent = `BEARING: ${data.bearing_to_pin_deg}°`;
+      if (disclaimer) {
+        disclaimer.textContent = `Photo dated ${data.capture_date || 'N/A'}. May predate construction or the pin may be offset. For human review only.`;
+      }
+      if (data.proxy_thumbnail_url && thumbImg && previewWrap) {
+        thumbImg.src = data.proxy_thumbnail_url;
+        previewWrap.style.display = 'flex';
+      }
+    } else {
+      if (statusBadge) {
+        statusBadge.textContent = 'NO COVERAGE';
+        statusBadge.style.color = 'var(--text-tertiary)';
+      }
+      if (dateSpan) dateSpan.textContent = 'Date: None';
+      if (previewWrap) previewWrap.style.display = 'none';
+      if (disclaimer) {
+        disclaimer.textContent = data.message || 'No roadside Street View coverage available. For human review only.';
+      }
+    }
+  } catch (err) {
+    console.debug('Street View check error:', err);
+    if (statusBadge) statusBadge.textContent = 'CHECK ERROR';
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+// Google Static Maps Thumbnail (Loaded only on explicit user click, proxied in memory)
+async function loadGoogleStaticMapThumbnail() {
+  if (!currentTender) return;
+  const wrap = document.getElementById('static-map-preview-wrap');
+  const img = document.getElementById('static-map-img');
+  const btn = document.getElementById('btn-load-staticmap');
+
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(`/api/tenders/${currentTender.id}/google-static-map?zoom=16`);
+    if (res.ok) {
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      if (img) img.src = objectUrl;
+      if (wrap) wrap.style.display = 'block';
+    } else {
+      console.warn('Static map fetch returned non-200');
+    }
+  } catch (err) {
+    console.debug('Static map error:', err);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 
 // Update Map with Draggable Pin and Search Geometry
 async function updateMapGeospatial(tender) {

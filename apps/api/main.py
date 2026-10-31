@@ -22,6 +22,7 @@ from packages.schemas.tender import (
 from packages.geo.search_area import calculate_search_geometry
 from packages.geo.stac_client import SatelliteSTACClient, download_scene_preview
 from packages.geo.geocoder import geocode_location_text
+from packages.geo.google_geocoder import geocode_location_with_fallback
 from packages.crawler import parse_tender_pdf, process_tender_and_fetch_satellite_data
 from packages.cv.change_detection import detect_image_changes, generate_synthetic_phase_imagery
 from packages.cv.scoring import calculate_verification_scores, generate_evidence_chain
@@ -223,10 +224,11 @@ def get_tender_search_area(tender_id: int, db: Session = Depends(get_db)):
 @app.post("/api/geo/geocode")
 def geocode_query(query: str, country: str = "India"):
     """
-    Nominatim OpenStreetMap geocoding endpoint for arbitrary place names.
+    Geocoding endpoint with Google Maps Platform priority (when enabled)
+    and automatic Nominatim OpenStreetMap fallback.
     """
     metrics.inc("geocoding_queries")
-    results = geocode_location_text(query, country=country)
+    results = geocode_location_with_fallback(query, country=country)
     if not results:
         metrics.inc("geocoding_failures")
     return {"query": query, "results": results}
@@ -234,7 +236,7 @@ def geocode_query(query: str, country: str = "India"):
 @app.post("/api/tenders/{tender_id}/geolocate")
 def geolocate_tender(tender_id: int, db: Session = Depends(get_db)):
     """
-    Automatically resolves GPS coordinates for a tender using Nominatim.
+    Automatically resolves GPS coordinates for a tender using Google/Nominatim geocoding.
     """
     tender = db.query(Tender).filter(Tender.id == tender_id).first()
     if not tender:
@@ -245,7 +247,7 @@ def geolocate_tender(tender_id: int, db: Session = Depends(get_db)):
         query_text = tender.locations[0].location_text
 
     metrics.inc("geocoding_queries")
-    results = geocode_location_text(query_text)
+    results = geocode_location_with_fallback(query_text)
     if not results:
         metrics.inc("geocoding_failures")
         return {"tender_id": tender_id, "status": "no_results_found", "candidates": []}
@@ -713,6 +715,127 @@ def get_tender_timeline_scenes(
     }
     return result
 
+ENABLE_YEAR_TIMELINE_SLIDER = os.getenv("ENABLE_YEAR_TIMELINE_SLIDER", "true").lower() in ("true", "1", "yes")
+ENABLE_ESRI_WAYBACK_CONFIRMATION = os.getenv("ENABLE_ESRI_WAYBACK_CONFIRMATION", "true").lower() in ("true", "1", "yes")
+
+@app.get("/api/tenders/{tender_id}/timeline-composites")
+def get_tender_timeline_composites(
+    tender_id: int,
+    dry_season_only: bool = True,
+    max_cloud_cover: float = 15.0,
+    min_year: Optional[int] = None,
+    max_year: Optional[int] = None,
+    buffer_years: int = 1,
+    force_refresh: bool = False,
+    db: Session = Depends(get_db)
+):
+    """
+    Year-wise dry-season Sentinel-2 median composites for timeline scrubbing.
+    - Uses pixel-wise median compositing per year so seasonal change is not read as construction.
+    - Handles missing or cloudy years gracefully (status='no_clean_scene').
+    - Caches composites on disk.
+    - GUARANTEE: Never invokes Gemini from the year slider.
+    """
+    if not ENABLE_YEAR_TIMELINE_SLIDER:
+        raise HTTPException(status_code=503, detail="Year timeline slider feature is disabled by configuration")
+
+    tender = db.query(Tender).filter(Tender.id == tender_id).first()
+    if not tender:
+        raise HTTPException(status_code=404, detail="Tender not found")
+
+    loc = tender.locations[0] if tender.locations else None
+    proj = tender.projects[0] if tender.projects else None
+    proj_type = proj.project_type if proj else "bridge"
+
+    lat = loc.lat if loc else 27.5385
+    lon = loc.lon if loc else 71.916
+
+    search_geom = calculate_search_geometry(lat=lat, lon=lon, project_type=proj_type)
+    bbox = search_geom["bounding_box"]
+
+    work_start = tender.work_start or date(2021, 1, 1)
+    work_end = getattr(tender, "revised_completion_date", None) or tender.work_end or date(2023, 12, 31)
+
+    # First get candidate scenes pool
+    stac_res = stac_client.search_multi_year_timeline(
+        bbox=bbox,
+        work_start=work_start,
+        work_end=work_end,
+        dry_season_only=False,
+        max_cloud_cover=max(max_cloud_cover, 40.0),
+        buffer_years=buffer_years,
+        min_year=min_year,
+        max_year=max_year
+    )
+
+    candidate_scenes = stac_res.get("scenes", [])
+
+    from packages.geo.timeline_filter import build_year_wise_timeline_composites
+    timeline_res = build_year_wise_timeline_composites(
+        scenes=candidate_scenes,
+        lat=lat,
+        lon=lon,
+        project_type=proj_type,
+        work_start=work_start,
+        work_end=work_end,
+        min_year=min_year,
+        max_year=max_year,
+        max_cloud_cover=max_cloud_cover,
+        dry_season_only=dry_season_only,
+        force_refresh=force_refresh
+    )
+
+    timeline_res["tender_id"] = tender_id
+    timeline_res["project_name"] = tender.title
+    timeline_res["contractual_window"] = {
+        "work_start": work_start.isoformat(),
+        "work_end": work_end.isoformat(),
+        "revised_date": tender.revised_completion_date.isoformat() if getattr(tender, "revised_completion_date", None) else None
+    }
+    return timeline_res
+
+
+@app.get("/api/tenders/{tender_id}/wayback-confirmation")
+def get_tender_wayback_confirmation(
+    tender_id: int,
+    year: int,
+    db: Session = Depends(get_db)
+):
+    """
+    High-resolution Esri Wayback Confirmation.
+    Triggered ONLY on explicit user action for key audit years.
+    """
+    if not ENABLE_ESRI_WAYBACK_CONFIRMATION:
+        raise HTTPException(status_code=503, detail="Esri Wayback confirmation feature is disabled by configuration")
+
+    tender = db.query(Tender).filter(Tender.id == tender_id).first()
+    if not tender:
+        raise HTTPException(status_code=404, detail="Tender not found")
+
+    loc = tender.locations[0] if tender.locations else None
+    lat = loc.lat if loc else 27.5385
+    lon = loc.lon if loc else 71.916
+
+    from packages.geo.timeline_filter import fetch_esri_wayback_confirmation
+    confirmation = fetch_esri_wayback_confirmation(lat=lat, lon=lon, year=year)
+    confirmation["tender_id"] = tender_id
+    confirmation["tender_number"] = tender.tender_number
+    return confirmation
+
+
+@app.get("/api/composites/{filename}")
+def serve_cached_composite(filename: str):
+    """
+    Serves cached dry-season median composites or Wayback patches.
+    """
+    from packages.geo.timeline_filter import TIMELINE_COMPOSITE_CACHE_DIR
+    clean_name = os.path.basename(filename)
+    file_path = os.path.join(TIMELINE_COMPOSITE_CACHE_DIR, clean_name)
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="Composite image not found")
+    return FileResponse(file_path, media_type="image/jpeg")
+
+
 @app.get("/api/tenders/{tender_id}/street-level")
 def get_tender_street_level(tender_id: int, db: Session = Depends(get_db)):
     """
@@ -728,6 +851,147 @@ def get_tender_street_level(tender_id: int, db: Session = Depends(get_db)):
 
     from packages.geo.street_level_verifier import query_street_level_imagery
     return query_street_level_imagery(lat=lat, lon=lon)
+
+
+@app.get("/api/tenders/{tender_id}/google-streetview-metadata")
+def get_tender_google_streetview_metadata(
+    tender_id: int,
+    radius_m: int = 250,
+    db: Session = Depends(get_db)
+):
+    """
+    Queries Google Street View metadata (coverage, capture date, pano location, bearing to pin).
+    STRICT COMPLIANCE:
+    - Never requests imagery if coverage does not exist.
+    - Never passes imagery or metadata to Gemini or ML models.
+    - Strictly for human review in the browser.
+    - Logs a reason-coded audit note; NEVER alters verification verdict.
+    """
+    tender = db.query(Tender).filter(Tender.id == tender_id).first()
+    if not tender:
+        raise HTTPException(status_code=404, detail="Tender not found")
+
+    loc = tender.locations[0] if tender.locations else None
+    lat = loc.lat if loc else 27.5385
+    lon = loc.lon if loc else 71.916
+
+    from packages.geo.google_maps_client import get_street_view_metadata, ENABLE_GOOGLE_STREETVIEW
+    meta = get_street_view_metadata(lat=lat, lon=lon, radius_m=radius_m)
+
+    meta["tender_id"] = tender_id
+    meta["tender_number"] = tender.tender_number
+    meta["reason_code"] = "ground_view_checked"
+    meta["reason_code_details"] = {
+        "ground_view_checked": True,
+        "coverage": meta.get("coverage"),
+        "capture_date": meta.get("capture_date"),
+        "bearing_deg": meta.get("bearing_to_pin_deg"),
+        "pano_id": meta.get("pano_id")
+    }
+
+    if meta.get("coverage") == "available":
+        pano_lat = meta.get("pano_lat", lat)
+        pano_lon = meta.get("pano_lon", lon)
+        heading = meta.get("bearing_to_pin_deg", 0.0)
+        meta["proxy_thumbnail_url"] = (
+            f"/api/tenders/{tender_id}/google-streetview-thumbnail"
+            f"?pano_lat={pano_lat}&pano_lon={pano_lon}&heading={heading}"
+        )
+    else:
+        meta["proxy_thumbnail_url"] = None
+
+    return meta
+
+
+@app.get("/api/tenders/{tender_id}/google-streetview-thumbnail")
+def get_tender_google_streetview_thumbnail(
+    tender_id: int,
+    pano_lat: float = Query(...),
+    pano_lon: float = Query(...),
+    heading: float = Query(0.0),
+    pitch: float = Query(0.0),
+    fov: int = Query(90),
+    db: Session = Depends(get_db)
+):
+    """
+    In-memory proxy for Google Street View static thumbnail facing the project pin.
+    STRICT COMPLIANCE:
+    - Never stored on disk, never cached.
+    - Streamed directly to browser in memory so the API key is never exposed to frontend.
+    - Fails closed if daily cap is reached or feature flag is disabled.
+    """
+    tender = db.query(Tender).filter(Tender.id == tender_id).first()
+    if not tender:
+        raise HTTPException(status_code=404, detail="Tender not found")
+
+    from packages.geo.google_maps_client import (
+        fetch_street_view_thumbnail_in_memory,
+        ENABLE_GOOGLE_STREETVIEW
+    )
+
+    if not ENABLE_GOOGLE_STREETVIEW:
+        raise HTTPException(
+            status_code=503,
+            detail="Google Street View is disabled by configuration (ENABLE_GOOGLE_STREETVIEW=false)."
+        )
+
+    img_bytes, err_or_type = fetch_street_view_thumbnail_in_memory(
+        pano_lat=pano_lat,
+        pano_lon=pano_lon,
+        heading_deg=heading,
+        pitch_deg=pitch,
+        fov_deg=fov
+    )
+
+    if not img_bytes:
+        raise HTTPException(
+            status_code=502 if "Daily" not in err_or_type else 429,
+            detail=f"Unable to fetch Street View thumbnail: {err_or_type}"
+        )
+
+    return Response(content=img_bytes, media_type="image/jpeg")
+
+
+@app.get("/api/tenders/{tender_id}/google-static-map")
+def get_tender_google_static_map(
+    tender_id: int,
+    zoom: int = Query(16),
+    db: Session = Depends(get_db)
+):
+    """
+    In-memory proxy for Google Static Maps satellite thumbnail.
+    STRICT COMPLIANCE:
+    - Never stored on disk, never cached.
+    - Proxied in memory directly to browser; API key never sent to frontend.
+    - Triggered only on explicit user click.
+    """
+    tender = db.query(Tender).filter(Tender.id == tender_id).first()
+    if not tender:
+        raise HTTPException(status_code=404, detail="Tender not found")
+
+    from packages.geo.google_maps_client import (
+        fetch_static_map_thumbnail_in_memory,
+        ENABLE_GOOGLE_STATIC_MAPS
+    )
+
+    if not ENABLE_GOOGLE_STATIC_MAPS:
+        raise HTTPException(
+            status_code=503,
+            detail="Google Static Maps is disabled by configuration (ENABLE_GOOGLE_STATIC_MAPS=false)."
+        )
+
+    loc = tender.locations[0] if tender.locations else None
+    lat = loc.lat if loc else 27.5385
+    lon = loc.lon if loc else 71.916
+
+    img_bytes, err_or_type = fetch_static_map_thumbnail_in_memory(lat=lat, lon=lon, zoom=zoom)
+    if not img_bytes:
+        raise HTTPException(
+            status_code=502 if "Daily" not in err_or_type else 429,
+            detail=f"Unable to fetch Static Maps thumbnail: {err_or_type}"
+        )
+
+    return Response(content=img_bytes, media_type="image/png")
 
 @app.get("/api/tenders/{tender_id}/validation-hud")
 def get_tender_validation_hud(tender_id: int, db: Session = Depends(get_db)):
@@ -1457,11 +1721,14 @@ def toggle_continuous_crawler(enable: bool = Query(...)):
 @app.get("/debug/usage")
 def get_debug_usage():
     """
-    Returns Gemini call logger and token accounting summary:
-    call counts, token totals, cache hits, cost estimates, and caller breakdown.
+    Returns Gemini call logger and token accounting summary along with
+    Google Maps Platform usage stats and daily safety caps.
     """
     from packages.cv.gemini_call_logger import get_gemini_usage_summary
-    return get_gemini_usage_summary()
+    from packages.geo.google_maps_client import get_google_maps_usage_summary
+    summary = get_gemini_usage_summary()
+    summary["google_maps_platform"] = get_google_maps_usage_summary()
+    return summary
 
 @app.get("/api/pins/reviews")
 def get_pin_correction_reviews(db: Session = Depends(get_db)):

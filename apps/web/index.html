@@ -2416,6 +2416,17 @@ python -m packages.cv.tender_contextual_matcher \
             <a href="#" target="_blank" class="link-action" id="ov-gmaps-link" style="display: none;">
               Verify Ground Truth [External]
             </a>
+            <button class="btn" id="btn-load-staticmap" onclick="loadGoogleStaticMapThumbnail()" style="font-size: 0.62rem; padding: 3px 6px; display: none;">
+              Static Map
+            </button>
+          </div>
+          <!-- Static Map Thumbnail Container (Loaded only on click, proxied in memory) -->
+          <div id="static-map-preview-wrap" style="display: none; margin-top: 6px; padding: 4px; background: rgba(0,0,0,0.85); border-radius: 3px; border: 1px solid var(--border-subtle);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+              <span style="font-size: 0.58rem; color: var(--accent-blue-lt); font-family: 'JetBrains Mono', monospace;">GOOGLE SATELLITE PREVIEW</span>
+              <span style="font-size: 0.58rem; color: var(--text-tertiary); cursor: pointer;" onclick="document.getElementById('static-map-preview-wrap').style.display='none'">✕</span>
+            </div>
+            <img id="static-map-img" src="" alt="Google Satellite" style="width: 100%; height: 110px; object-fit: cover; border-radius: 2px;">
           </div>
           <div class="hud-telemetry-note" id="snap-offset-telemetry">
             DRAG CROSSHAIR MARKER TO RE-PIN AND INITIATE ADAPTIVE RECALIBRATION
@@ -2636,6 +2647,75 @@ python -m packages.cv.tender_contextual_matcher \
 
           <div style="font-size: 0.66rem; color: var(--text-tertiary); font-family: 'JetBrains Mono', monospace; line-height: 1.4; background: var(--bg-surface); padding: 8px 10px; border-radius: 3px; border: 1px solid var(--border-subtle);">
             INSTRUCTION: Drag the center handle left/right or use the slider below to cross-examine pre-award topography against post-construction physical emergence.
+          </div>
+
+          <!-- Multi-Year Dry-Season Timeline Slider (Task A / Phase 6) -->
+          <div class="timeline-year-slider-card" style="margin-top: 10px; padding: 10px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 4px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+              <span style="font-size: 0.65rem; font-weight: 700; text-transform: uppercase; color: var(--accent-blue-lt); letter-spacing: 0.05em;">Multi-Year Dry-Season Timeline</span>
+              <span id="timeline-slider-year-badge" style="font-size: 0.65rem; font-family: 'JetBrains Mono', monospace; background: var(--bg-surface-elevated); padding: 2px 6px; border-radius: 3px; border: 1px solid var(--border-mid); color: var(--text-primary);">Year: --</span>
+            </div>
+            
+            <div style="font-size: 0.60rem; color: var(--text-secondary); margin-bottom: 8px;">
+              Sentinel-2 dry-season (Nov–May) pixel median composites per year. Mitigates monsoon flood & cloud artifacts.
+            </div>
+
+            <!-- Year Slider -->
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+              <span id="slider-min-year-label" style="font-size: 0.60rem; font-family: 'JetBrains Mono', monospace; color: var(--text-tertiary);">--</span>
+              <input type="range" id="timeline-year-slider" min="2018" max="2024" step="1" value="2022" style="flex: 1; accent-color: var(--accent-blue);" oninput="handleYearSliderChange(this.value)">
+              <span id="slider-max-year-label" style="font-size: 0.60rem; font-family: 'JetBrains Mono', monospace; color: var(--text-tertiary);">--</span>
+            </div>
+
+            <!-- Year Composite Scene Preview / Status -->
+            <div id="timeline-year-composite-preview" style="position: relative; width: 100%; height: 140px; background: #000; border-radius: 3px; overflow: hidden; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border-subtle);">
+              <img id="img-year-composite" src="" alt="Dry-Season Composite" style="width: 100%; height: 100%; object-fit: cover; display: none;">
+              <div id="year-composite-placeholder" style="font-size: 0.64rem; font-family: 'JetBrains Mono', monospace; color: var(--text-tertiary); text-align: center; padding: 10px;">
+                Select a tender to scrub dry-season multi-year timeline
+              </div>
+              <div id="year-composite-badge" style="position: absolute; bottom: 6px; left: 6px; font-size: 0.58rem; font-family: 'JetBrains Mono', monospace; background: rgba(9,12,20,0.85); padding: 2px 6px; border-radius: 2px; color: var(--text-secondary); display: none;">
+                <!-- Filled dynamically -->
+              </div>
+            </div>
+
+            <!-- Action Controls: Wayback Confirmation on Explicit User Action -->
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px; gap: 8px;">
+              <button class="btn" id="btn-wayback-confirm" onclick="requestWaybackConfirmation()" style="font-size: 0.60rem; padding: 4px 8px; border: 1px solid var(--border-mid); background: var(--bg-surface-elevated);" title="Explicit high-res confirmation for selected year">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 14 14"></polyline></svg>
+                Esri Wayback High-Res
+              </button>
+              <span id="timeline-composite-cache-status" style="font-size: 0.58rem; color: var(--text-tertiary); font-family: 'JetBrains Mono', monospace;">
+                DISK CACHE: IDLE
+              </span>
+            </div>
+          </div>
+
+          <!-- Google Street View Human Evidence Card (Item A) -->
+          <div id="google-streetview-card" style="margin-top: 10px; padding: 10px; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 4px; display: block;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+              <span style="font-size: 0.65rem; font-weight: 700; text-transform: uppercase; color: var(--accent-blue-lt); letter-spacing: 0.05em;">Street View Human Evidence</span>
+              <span id="gsv-status-badge" style="font-size: 0.58rem; font-family: 'JetBrains Mono', monospace; background: var(--bg-surface-elevated); padding: 2px 6px; border-radius: 3px; border: 1px solid var(--border-mid); color: var(--text-secondary);">NOT CHECKED</span>
+            </div>
+            
+            <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 8px;">
+              <button class="btn btn-primary" id="btn-check-streetview" style="font-size: 0.62rem; padding: 4px 8px;" onclick="checkGoogleStreetView()">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg>
+                Check Roadside View
+              </button>
+              <span id="gsv-capture-date" style="font-size: 0.60rem; font-family: 'JetBrains Mono', monospace; color: var(--text-secondary);">Date: --</span>
+            </div>
+
+            <!-- In-memory proxied thumbnail preview -->
+            <div id="gsv-preview-container" style="position: relative; width: 100%; height: 130px; background: #000; border-radius: 3px; overflow: hidden; display: none; align-items: center; justify-content: center; border: 1px solid var(--border-subtle); margin-bottom: 6px;">
+              <img id="gsv-thumb-img" src="" alt="Roadside View" style="width: 100%; height: 100%; object-fit: cover;">
+              <div id="gsv-bearing-tag" style="position: absolute; bottom: 4px; right: 4px; font-size: 0.56rem; font-family: 'JetBrains Mono', monospace; background: rgba(9,12,20,0.85); padding: 2px 5px; border-radius: 2px; color: var(--accent-blue-lt);">
+                BEARING: --
+              </div>
+            </div>
+
+            <div id="gsv-compliance-disclaimer" style="font-size: 0.58rem; color: var(--text-tertiary); line-height: 1.35; font-style: italic;">
+              Photo dated --. May predate construction or the pin may be offset. For human review only.
+            </div>
           </div>
         </div>
       </div>
